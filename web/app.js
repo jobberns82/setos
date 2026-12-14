@@ -34,9 +34,9 @@ function dashboard(d) {
   const schijven = el('div', 'kaart', el('h2', '', 'Schijven'), ...d.schijven.map((s) => el('div', 'drij', el('span', '', s.naam), balk(100 * s.gebruikt / s.totaal), el('span', 'klein', `${maat(s.gebruikt)} van ${maat(s.totaal)}`))));
   const up = d.updates === null ? 'onbekend' : d.updates === 0 ? 'bijgewerkt' : `${d.updates} beschikbaar`;
   const stat = el('div', 'kaart', el('h2', '', 'Status'), regel('Updates', up, d.updates ? 'warn' : 'ok'), dienstRegel('Samba', d.samba), dienstRegel('Docker', d.docker));
-  const mini = (titel, waarde, onder, pct) => el('div', 'mini', el('div', 'regel', el('span', 'klein', titel), el('b', '', waarde)), balk(pct), el('div', 'klein', onder));
+  const mini = (titel, waarde, onder, pct) => el('div', 'kaart mini', el('div', 'regel', el('span', 'klein', titel), el('b', '', waarde)), balk(pct), el('div', 'klein', onder));
   return [
-    el('div', 'kaart minibalk',
+    el('div', 'minibalk',
       mini('Processor', `${d.cpu}%`, `${d.kernen} kernen`, d.cpu),
       mini('Geheugen', maat(g.gebruikt), `van ${maat(g.totaal)}`, 100 * g.gebruikt / g.totaal),
       mini('Temperatuur', d.temperatuur === null ? '–' : `${d.temperatuur} °C`, d.temperatuur === null ? 'geen sensor' : 'processor', d.temperatuur || 0),

@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.11.1 (2026-12-14)
+- Containers: de dubbele titel in de bovenste regel is weg, App installeren is een blauwe knop bovenin.
+- Dashboard: de hardware (processor, geheugen, temperatuur, systeemschijf) staat weer in losse blokken naast elkaar.
+
 ## 0.11.0 (2026-12-14)
 - Updates: setOS kan zichzelf bijwerken. De pagina Updates toont de nieuwste versie op GitHub met de wijzigingen. Met Bijwerken (en je wachtwoord) haalt setOS het pakket op, controleert de controlesom (sha256) en de versie, installeert het los van de eigen dienst en herstart. De pagina laadt zelf opnieuw als de nieuwe versie draait.
 - GitHub Actions bouwt bij elke nieuwe versie in VERSIE het pakket en maakt de release vX.Y.Z met het pakket, de controlesom en de tekst uit CHANGELOG.md. De eerste keer (naar 0.11.0) werk je nog zoals altijd bij met git pull.

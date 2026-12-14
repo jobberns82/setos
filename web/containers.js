@@ -334,14 +334,15 @@
       ['Opruimen', 'bak', opruimen],
       ['Instellingen voor updates', 'potlood', instellingen],
       ['Schijf voor de appdata kiezen', 'schijf', api.kiesAppdata]]));
-    const nieuw = ib('plus', 'App installeren', api.installeer);
+    const nieuw = knop('+ App installeren', 'knop ct-nieuw', api.installeer);
+    nieuw.title = 'App installeren';
     nieuw.disabled = !ad.appdata_ok;
     const vol = ad.appdata_ok && ad.totaal && (ad.vrij < ad.totaal * 0.1 || ad.vrij < 5e9);
     const appdata = el('span', `klein${ad.appdata_ok && !vol ? '' : ' waarschuw'}`, !ad.appdata ? 'Kies eerst een schijf voor de appdata'
       : !ad.appdata_ok ? `De schijf van ${ad.appdata} is niet aangekoppeld`
         : `Appdata: ${ad.appdata}${ad.appdata === ad.systeem ? ' (systeemschijf)' : ''} · ${maat(ad.vrij)} vrij${vol ? ' (bijna vol)' : ''}`);
     const bar = el('div', 'ct-bar',
-      el('div', 'ct-barinfo', el('b', '', 'Containers'), el('span', 'klein', `${alle.length} · ${status}`), appdata,
+      el('div', 'ct-barinfo', el('span', 'klein', `${alle.length} · ${status}`), appdata,
         ...(fouten.length && !data.controle.bezig ? [el('span', 'klein waarschuw', `${fouten.length} niet gecontroleerd: ${fouten[0].update.notitie}`)] : []),
         ...(bericht ? [el('span', 'klein waarschuw', bericht)] : []),
         ...(buiten ? [el('span', 'klein', `${buiten} niet in SetOS gemaakt (niet bij te werken)`)] : [])),

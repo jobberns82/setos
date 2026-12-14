@@ -256,3 +256,8 @@ aside{border-right:1px solid var(--line)} aside .merk,header{border-bottom:1px s
 /* Updates */
 .upd-regel{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:12px 14px;border-top:1px solid var(--line)}
 .upd-notities{margin:0;padding:10px 14px 14px;max-height:40vh;overflow:auto;white-space:pre-wrap;font:inherit;font-size:.85rem;color:var(--muted);border-top:1px solid var(--line)}
+
+/* 0.11.1: hardware weer in losse blokken; installeren als blauwe knop */
+.hoofd main .minibalk{background:none;border:0;border-radius:0;padding:0;margin:0 0 12px;gap:12px}
+.hoofd main .minibalk .kaart.mini{margin:0;padding:10px 14px}
+.hoofd main .ct-nieuw{padding:6px 14px;font-size:.88rem;font-weight:500;white-space:nowrap}
