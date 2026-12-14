@@ -2,6 +2,7 @@
 
 ## 0.5.0 (2026-12-14)
 - Bestanden: eenvoudige bestandsbeheerder in de stijl van Files. Schijven, shares en persoonlijke mappen bekijken, map maken, uploaden (ook slepen), downloaden, hernoemen en verwijderen.
+- Kopiëren, knippen en plakken, ook tussen schijven, met voortgang. Er wordt nooit iets overschreven: een dubbele naam wordt "naam (2)". Bij verplaatsen naar een andere schijf wordt het origineel pas weggehaald na een geslaagde kopie.
 - Verwijderen gaat naar de prullenbak (per schijf, map .prullenbak). Terugzetten kan; definitief verwijderen vraagt je wachtwoord.
 
 ## 0.4.2 (2026-12-14)

@@ -24,6 +24,9 @@ const BIC = {
   download: BS('<path d="M12 4v11m0 0-4-4m4 4 4-4M5 20h14"/>'),
   potlood: BS('<path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z"/>'),
   herstel: BS('<path d="M9 14 4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11"/>'),
+  kopieer: BS('<rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h2"/>'),
+  knip: BS('<circle cx="6" cy="6" r="3"/><circle cx="6" cy="18" r="3"/><path d="M20 4 8.1 15.9M14.5 14.5 20 20M8.1 8.1 12 12"/>'),
+  plak: BS('<rect x="6" y="4" width="12" height="17" rx="2"/><path d="M9 4V3h6v1M9 10h6M9 14h4"/>'),
   op: BS('<path d="m6 15 6-6 6 6"/>'),
   neer: BS('<path d="m6 9 6 6 6-6"/>'),
 };
@@ -61,7 +64,7 @@ function ikoon(naam, titel, klik, extra) {
   return b;
 }
 
-const fm = { pad: '', terug: [], vooruit: [], data: null, sort: 'naam', omhoog: true, status: '', bak: null };
+const fm = { klembord: null, pad: '', terug: [], vooruit: [], data: null, sort: 'naam', omhoog: true, status: '', bak: null };
 const padVan = (naam) => (fm.pad ? `${fm.pad}/${naam}` : naam);
 
 async function haalMap() {
@@ -133,6 +136,36 @@ function menu(knopEl, regels) {
   addEventListener('pointerdown', weg, true);
   m.addEventListener('keydown', (e) => { if (e.key === 'Escape') { m.remove(); knopEl.focus(); } });
 }
+// Klembord: kopiëren of knippen, daarna plakken in een andere map
+function zetKlembord(it, knip) {
+  fm.klembord = { paden: [padVan(it.naam)], namen: [it.naam], knip };
+  fm.status = `${it.naam} ${knip ? 'geknipt' : 'gekopieerd'}. Open een map en kies Plakken.`;
+  teken();
+}
+async function plakken() {
+  const k = fm.klembord;
+  if (!k || !fm.pad || fm.pad === '#bak') return;
+  const map = fm.pad;
+  try {
+    const r = await fetch('/api/bestanden/plak', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ paden: k.paden, doel: map, knip: k.knip }) });
+    if (r.status === 401) return location.replace('/login');
+    const d = await r.json().catch(() => ({}));
+    if (!r.ok) throw new Error(d.fout || 'Plakken is niet gelukt');
+    if (k.knip) fm.klembord = null;   // verplaatsen gebeurt één keer
+    const woord = k.knip ? 'Verplaatsen' : 'Kopiëren';
+    for (;;) {
+      const t = await (await fetch(`/api/taak?id=${d.taak}`)).json();
+      fm.status = t.klaar ? (t.fout || `${k.namen.length === 1 ? k.namen[0] : `${k.namen.length} items`} ${k.knip ? 'verplaatst' : 'gekopieerd'}`)
+        : `${woord}: ${t.huidig} (${t.totaal ? Math.round(100 * t.gedaan / t.totaal) : 0}% van ${maat(t.totaal)})`;
+      tekenStatus();
+      if (t.klaar) break;
+      await new Promise((ok) => setTimeout(ok, 800));
+    }
+  } catch (e) { fm.status = e.message; }
+  if (fm.pad === map) await haalMap(); else teken();
+  setTimeout(() => { fm.status = ''; tekenStatus(); }, 6000);
+}
+
 function downloaden(it) {
   const a = el('a'); a.href = `/api/download?pad=${encodeURIComponent(padVan(it.naam))}`; a.download = it.naam;
   document.body.append(a); a.click(); a.remove();
@@ -220,7 +253,7 @@ function mapWeergave(d) {
     const r = el('div', 'fmitem');
     r.append(bicoon(it), el('div', 'nm', el('span', 't', it.naam), el('span', 'm klein', it.map ? 'Map' : `${maat(it.grootte ?? 0)} · ${datumTekst(it.gewijzigd)}`)),
       el('span', 'gr', it.map ? '' : maat(it.grootte ?? 0)), el('span', 'kol', soortTekst(it)), el('span', 'kol', datumTekst(it.gewijzigd)),
-      meerKnop([...(it.map ? [] : [['Downloaden', 'download', () => downloaden(it)]]), ['Hernoemen', 'potlood', () => hernoem(it)], ['Verwijderen', 'bak', () => verwijder(it), true]]));
+      meerKnop([...(it.map ? [] : [['Downloaden', 'download', () => downloaden(it)]]), ['Kopiëren', 'kopieer', () => zetKlembord(it, false)], ['Knippen', 'knip', () => zetKlembord(it, true)], ['Hernoemen', 'potlood', () => hernoem(it)], ['Verwijderen', 'bak', () => verwijder(it), true]]));
     r.addEventListener('click', () => (it.map ? ga(padVan(it.naam)) : r.querySelector('.meer').click()));
     return r;
   });
@@ -251,7 +284,9 @@ function bestandenPagina() {
   const inMap = fm.pad && fm.pad !== '#bak';
   const nav = el('div', 'knopgroep', ikoon('terug', 'Terug', () => stap(fm.terug, fm.vooruit)), ikoon('vooruit', 'Vooruit', () => stap(fm.vooruit, fm.terug)), ikoon('vernieuw', 'Vernieuwen', haalMap));
   nav.children[0].disabled = !fm.terug.length; nav.children[1].disabled = !fm.vooruit.length;
-  const maak = inMap ? el('div', 'knopgroep maak', ikoon('nieuwemap', 'Nieuwe map', nieuweMap), ikoon('upload', 'Uploaden', uploadKies))
+  const plakKnop = ikoon('plak', fm.klembord ? `Plakken: ${fm.klembord.namen.join(', ')}` : 'Plakken', plakken);
+  plakKnop.disabled = !fm.klembord;
+  const maak = inMap ? el('div', 'maakrij', el('div', 'knopgroep', plakKnop), el('div', 'knopgroep maak', ikoon('nieuwemap', 'Nieuwe map', nieuweMap), ikoon('upload', 'Uploaden', uploadKies)))
     : fm.pad === '#bak' && fm.data?.items?.length ? knop('Prullenbak legen', 'knop licht rood', () => definitief(fm.data.items, true)) : '';
   const d = fm.data;
   const inhoud = !d ? [el('div', 'leeg klein', 'Laden…')] : d.fout ? [el('div', 'leeg klein', d.fout)]

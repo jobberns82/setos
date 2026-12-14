@@ -672,6 +672,118 @@ def naar_bak(pad, basis, rel):
     schrijf(os.path.join(bak, nr + ".json"), json.dumps({"pad": rel, "naam": os.path.basename(pad), "map": os.path.isdir(os.path.join(bak, nr, os.path.basename(pad))),
                                                           "grootte": None if os.path.isdir(os.path.join(bak, nr, os.path.basename(pad))) else st.st_size, "verwijderd": int(time.time() * 1000)}))
 
+# Kopiëren en verplaatsen lopen op de achtergrond; de pagina vraagt de voortgang op
+taken, taken_slot = {}, threading.Lock()
+
+def vrije_naam(map_, naam):
+    """Nooit overschrijven: 'foto.jpg' wordt 'foto (2).jpg' als die al bestaat."""
+    if not os.path.lexists(os.path.join(map_, naam)):
+        return naam
+    stam, ext = (naam, "") if naam.startswith(".") or "." not in naam else (naam.rsplit(".", 1)[0], "." + naam.rsplit(".", 1)[1])
+    i = 2
+    while os.path.lexists(os.path.join(map_, f"{stam} ({i}){ext}")):
+        i += 1
+    return f"{stam} ({i}){ext}"
+
+def omvang(pad):
+    if os.path.islink(pad) or not os.path.isdir(pad):
+        return os.lstat(pad).st_size
+    totaal = 0
+    for basis, _, bestanden in os.walk(pad):
+        for b in bestanden:
+            try:
+                totaal += os.lstat(os.path.join(basis, b)).st_size
+            except OSError:
+                pass
+    return totaal
+
+def eigenaar_boom(pad, uid, gid):
+    os.lchown(pad, uid, gid)
+    if os.path.isdir(pad) and not os.path.islink(pad):
+        for basis, mappen, bestanden in os.walk(pad):
+            for n in mappen + bestanden:
+                os.lchown(os.path.join(basis, n), uid, gid)
+
+def voer_plak_uit(tid, bronnen, doel, knip, zelf):
+    t = taken[tid]
+    def kopie(src, dst):
+        with open(src, "rb") as a, open(dst, "xb") as b:
+            while stuk := a.read(4 * 1024 * 1024):
+                b.write(stuk)
+                t["gedaan"] += len(stuk)
+        shutil.copystat(src, dst)
+    try:
+        st = os.stat(doel)
+        for src in bronnen:
+            naam = vrije_naam(doel, os.path.basename(src))
+            t["huidig"] = os.path.basename(src)
+            eind = os.path.join(doel, naam)
+            if knip:
+                try:
+                    os.rename(src, eind)   # zelfde schijf: direct en veilig
+                    t["gedaan"] += omvang(eind)
+                    print(f"Bestanden: {zelf} verplaatste {src} naar {eind}", flush=True)
+                    continue
+                except OSError as e:
+                    if e.errno != 18:   # 18 = andere schijf: dan kopiëren en daarna pas weghalen
+                        raise
+            deel = os.path.join(doel, f".{naam[:200]}.{secrets.token_hex(3)}{DEEL}")
+            try:
+                if os.path.isdir(src) and not os.path.islink(src):
+                    shutil.copytree(src, deel, symlinks=True, copy_function=kopie)
+                elif os.path.islink(src):
+                    os.symlink(os.readlink(src), deel)
+                else:
+                    kopie(src, deel)
+                eigenaar_boom(deel, st.st_uid, st.st_gid)
+                if os.path.lexists(eind):
+                    raise Fout(f"{naam} bestaat intussen al")
+                os.rename(deel, eind)
+                deel = None
+            finally:
+                if deel and os.path.lexists(deel):
+                    shutil.rmtree(deel, ignore_errors=True) if os.path.isdir(deel) and not os.path.islink(deel) else os.remove(deel)
+            if knip:   # pas na een geslaagde kopie het origineel weghalen
+                shutil.rmtree(src) if os.path.isdir(src) and not os.path.islink(src) else os.remove(src)
+            print(f"Bestanden: {zelf} {'verplaatste' if knip else 'kopieerde'} {src} naar {eind}", flush=True)
+    except Fout as f:
+        t["fout"] = str(f)
+    except OSError as e:
+        t["fout"] = "De schijf is vol" if e.errno == 28 else "Hier mag niet worden geschreven" if e.errno == 13 else f"Niet gelukt bij {t['huidig']}"
+    except shutil.Error:
+        t["fout"] = f"Niet alles kon worden gekopieerd ({t['huidig']})"
+    finally:
+        t["klaar"] = True
+
+def plak(d, zelf):
+    _, doelbasis, doel = los_op(d.get("doel"))
+    if not os.path.isdir(doel):
+        raise Fout("De doelmap bestaat niet (meer)")
+    paden = d.get("paden")
+    if not isinstance(paden, list) or not paden:
+        raise Fout("Niets om te plakken")
+    knip = d.get("knip") is True
+    bronnen = []
+    for rel in paden:
+        _, basis, src = los_op(rel)
+        if src == basis:
+            raise Fout("Een hele schijf kun je niet kopiëren of verplaatsen")
+        if not os.path.lexists(src):
+            raise Fout(f"{os.path.basename(src)} bestaat niet meer")
+        if doel == src or doel.startswith(src + os.sep):
+            raise Fout(f"{os.path.basename(src)} kan niet in zichzelf worden geplakt")
+        if knip and os.path.dirname(src) == doel:
+            continue   # verplaatsen naar dezelfde map: niets te doen
+        bronnen.append(src)
+    tid = secrets.token_hex(6)
+    with taken_slot:
+        for k in [k for k, v in taken.items() if v["klaar"] and v["start"] < time.time() - 3600]:
+            del taken[k]
+        taken[tid] = {"klaar": not bronnen, "fout": None, "gedaan": 0, "totaal": sum(omvang(b) for b in bronnen), "huidig": "", "aantal": len(bronnen), "start": time.time()}
+    if bronnen:
+        threading.Thread(target=voer_plak_uit, args=(tid, bronnen, doel, knip, zelf), daemon=True).start()
+    return tid
+
 def beheer_bestanden(actie, d, zelf):
     try:
         if actie == "nieuwemap":
@@ -881,6 +993,11 @@ class Aanvraag(BaseHTTPRequestHandler):
                 return self.antwoord(200, {"schijven": schijvenoverzicht()})
             except Fout as f:
                 return self.antwoord(500, {"fout": str(f)})
+        if pad == "/api/taak":
+            if not self.gebruiker():
+                return self.antwoord(401, {"fout": "Niet ingelogd"})
+            t = taken.get(urllib.parse.parse_qs(urllib.parse.urlsplit(self.path).query).get("id", [""])[0])
+            return self.antwoord(200, {k: t[k] for k in ("klaar", "fout", "gedaan", "totaal", "huidig", "aantal")}) if t else self.antwoord(404, {"fout": "Onbekende taak"})
         if pad in ("/api/bestanden", "/api/prullenbak", "/api/download"):
             if not self.gebruiker():
                 return self.antwoord(401, {"fout": "Niet ingelogd"})
@@ -916,6 +1033,24 @@ class Aanvraag(BaseHTTPRequestHandler):
         if self.path == "/api/uitloggen":
             sessies.pop(self.token(), None)
             return self.antwoord(200, {}, extra=[("Set-Cookie", "setos=; Path=/; Max-Age=0")])
+        if self.path == "/api/bestanden/plak":
+            zelf = self.gebruiker()
+            if not zelf:
+                return self.antwoord(401, {"fout": "Niet ingelogd"})
+            try:
+                lengte = int(self.headers.get("Content-Length", 0))
+                if not 0 < lengte <= 65536 or "application/json" not in self.headers.get("Content-Type", ""):
+                    raise ValueError
+                d = json.loads(self.rfile.read(lengte))
+                if not isinstance(d, dict):
+                    raise ValueError
+                return self.antwoord(200, {"taak": plak(d, zelf)})
+            except ValueError:
+                return self.antwoord(400, {"fout": "Ongeldige aanvraag"})
+            except Fout as f:
+                return self.antwoord(400, {"fout": str(f)})
+            except OSError:
+                return self.antwoord(400, {"fout": "Dat is niet gelukt"})
         if self.path.startswith(("/api/gebruikers/", "/api/shares/", "/api/schijven/", "/api/bestanden/")):
             zelf = self.gebruiker()
             if not zelf:

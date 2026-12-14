@@ -108,3 +108,4 @@ dialog select{font:inherit;font-size:.9rem;padding:7px 8px;border:1px solid var(
 .wtegel:hover{background:var(--hover)} .wkop{display:flex;align-items:center;gap:10px} .wkop .bico{width:32px;height:32px;color:var(--accent)} .wkop .bico svg{width:24px;height:24px}
 .wtegel .regel{padding:6px 0 0}
 @media(max-width:760px){.lijstkop,.fmitem{grid-template-columns:40px minmax(0,1fr) 32px}.lijstkop>:nth-child(3),.lijstkop>:nth-child(4),.lijstkop>:nth-child(5),.fmitem .gr,.fmitem .kol{display:none}.nm .m{display:block}.gereedschap{flex-wrap:wrap}.kruimels{order:3;flex-basis:100%}}
+.maakrij{display:flex;gap:10px}
