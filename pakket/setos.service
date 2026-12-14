@@ -1,0 +1,10 @@
+[Unit]
+Description=SetOS beheerpaneel
+After=network.target
+
+[Service]
+ExecStart=/usr/bin/python3 /usr/lib/setos/server.py
+Restart=on-failure
+
+[Install]
+WantedBy=multi-user.target

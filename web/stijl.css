@@ -1,0 +1,55 @@
+/* Eén stijl voor alle pagina's: zakelijk donker blauwgrijs en lichtgrijs, de menubalk, en wat per onderdeel dubbel was verborgen. */
+html { color-scheme: dark;
+  --bg: #0a0e15; --card: #121824; --text: #e6eaf2; --muted: #8a94a8; --line: rgba(150,175,220,.11); --accent: #6b95dc; --accent2: #b3c8ec;
+  --ok: #7fc4a0; --warn: #ffb547; --bad: #ff6b7e; --track: #232c3d; --hover: rgba(150,175,220,.06); --seg-on: #222c40; --schaduw: 0 12px 32px rgba(0,0,0,.5);
+  --field: #19212f; --btn: #1b2332; --zebra: rgba(150,175,220,.03); --balk: #6b95dc; --chip: rgba(107,149,220,.16); --grp: rgba(150,175,220,.04); --pillbg: rgba(150,175,220,.1); --navy-2: #6b95dc; }
+@media (prefers-color-scheme: light) { html:not([data-theme="dark"]) { color-scheme: light;
+  --bg: #f7f8fa; --card: #fff; --text: #16191e; --muted: #5f6772; --line: rgba(16,24,40,.11); --accent: #2757ad; --accent2: #6f93d1;
+  --ok: #4f9a72; --warn: #a15c00; --bad: #c8304a; --track: #e3e6ea; --hover: rgba(16,24,40,.04); --seg-on: #fff; --schaduw: 0 12px 32px rgba(16,24,40,.1);
+  --field: #f2f3f5; --btn: #eceef1; --zebra: rgba(16,24,40,.02); --balk: #2757ad; --chip: #e8edf6; --grp: #fafbfc; --pillbg: #eef0f3; --navy-2: #244a85; } }
+html[data-theme="light"] { color-scheme: light;
+  --bg: #f7f8fa; --card: #fff; --text: #16191e; --muted: #5f6772; --line: rgba(16,24,40,.11); --accent: #2757ad; --accent2: #6f93d1;
+  --ok: #4f9a72; --warn: #a15c00; --bad: #c8304a; --track: #e3e6ea; --hover: rgba(16,24,40,.04); --seg-on: #fff; --schaduw: 0 12px 32px rgba(16,24,40,.1);
+  --field: #f2f3f5; --btn: #eceef1; --zebra: rgba(16,24,40,.02); --balk: #2757ad; --chip: #e8edf6; --grp: #fafbfc; --pillbg: #eef0f3; --navy-2: #244a85; }
+
+
+*{box-sizing:border-box} body{margin:0;background:var(--bg);color:var(--text);font:15px/1.45 Inter,system-ui,sans-serif}
+.merk{display:flex;align-items:center;gap:10px;font-weight:700;letter-spacing:.06em;text-transform:uppercase} .merk b{color:var(--accent)} .merk svg{width:30px;height:30px}
+.thema{display:flex;background:var(--field);border:1px solid var(--line);border-radius:999px;padding:3px} .thema button{border:0;background:none;border-radius:999px;padding:4px 10px;font:inherit;font-size:.78rem;color:var(--muted)} .thema button.on{background:var(--card);color:var(--text);box-shadow:0 1px 2px rgba(0,0,0,.12)}
+#login{min-height:100vh;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;padding:16px}
+form{width:100%;max-width:460px;background:var(--card);border:1px solid var(--line);border-radius:8px;padding:38px 34px;display:flex;flex-direction:column;gap:12px}
+form .merk{justify-content:center;font-size:1.4rem;margin-bottom:6px} form .merk svg{width:40px;height:40px}
+input{font:inherit;background:var(--field);color:var(--text);border:1px solid var(--line);border-radius:6px;padding:12px 14px}
+.knop{font:inherit;border:0;background:var(--accent);color:#fff;border-radius:6px;padding:11px 16px}
+.voet{display:flex;align-items:center;gap:14px;color:var(--muted);font-size:.85rem}
+nav{border-bottom:1px solid var(--line);padding:0 16px} .in{max-width:1600px;margin:auto;display:flex;align-items:center;gap:22px;min-height:58px}
+.tabs{display:flex;gap:4px;flex:1;overflow-x:auto} .tabs span{padding:8px 13px;border-radius:6px;font-weight:600;color:var(--muted)} .tabs .on{color:var(--text);background:var(--seg-on);box-shadow:inset 0 0 0 1px var(--line)}
+main{max-width:1600px;margin:auto;padding:18px 16px} h1{font-size:1.35rem;margin:0} .sub{color:var(--muted);font-size:.85rem;margin:0 0 16px}
+h2{font-size:.76rem;letter-spacing:.08em;text-transform:uppercase;color:var(--muted);margin:0 0 12px}
+.rij{display:grid;gap:14px;margin-bottom:14px} .vier{grid-template-columns:repeat(4,1fr)} .twee{grid-template-columns:2fr 1fr}
+.kaart{background:var(--card);border:1px solid var(--line);border-radius:8px;padding:18px 20px}
+.groot{font-size:1.7rem;font-weight:700} .klein{color:var(--muted);font-size:.85rem}
+.balk{height:6px;border-radius:4px;background:var(--track);overflow:hidden;margin-top:10px} .balk i{display:block;height:100%;background:var(--balk)}
+.regel{display:flex;justify-content:space-between;gap:12px;padding:10px 0;border-top:1px solid var(--line)} .regel:first-of-type{border:0}
+.ok{color:var(--ok)} .warn{color:var(--warn)}
+@media(max-width:960px){.vier{grid-template-columns:1fr 1fr}.twee{grid-template-columns:1fr}.tabs{display:none}.in{justify-content:space-between}}
+.app{display:grid;grid-template-columns:250px 1fr;min-height:100vh}
+aside{display:flex;flex-direction:column;background:var(--card);border-right:1px solid var(--line);height:100vh;position:sticky;top:0}
+aside .merk{padding:0 20px;height:74px;border-bottom:1px solid var(--line);flex:none} aside .merk small{display:block;font-size:.72rem;font-weight:400;letter-spacing:0;text-transform:none;color:var(--muted)}
+.nav{flex:1;overflow-y:auto;padding:12px 8px} h4{margin:18px 12px 6px;font-size:.7rem;letter-spacing:.08em;text-transform:uppercase;color:var(--muted)}
+aside a{display:flex;align-items:center;gap:12px;height:38px;padding:0 12px;border-radius:6px;margin:1px 0} aside a.on{background:var(--chip);color:var(--accent);font-weight:600;box-shadow:inset 3px 0 0 var(--accent)}
+.ico{width:19px;height:19px;flex:none;color:var(--muted)} a.on .ico{color:var(--accent)} a span{flex:1;display:flex;justify-content:space-between;align-items:center} em{font-style:normal;font-size:.72rem;background:var(--accent);color:#fff;border-radius:9px;padding:0 7px}
+.onder{padding:8px;border-top:1px solid var(--line)} .onder .thema{width:max-content;margin:4px 12px 8px}
+.hoofd{min-width:0} header{height:74px;padding:0 24px;display:flex;flex-direction:column;justify-content:center;background:var(--card);border-bottom:1px solid var(--line)} header .sub{margin:0}
+.hoofd main{max-width:none;margin:0;padding:24px}
+
+
+[hidden]{display:none!important}
+.kaart{min-width:0} aside a{color:var(--text);text-decoration:none;cursor:pointer}
+.onder button.uit{display:flex;align-items:center;gap:12px;width:100%;height:38px;padding:0 12px;border:0;background:none;color:var(--text);font:inherit;cursor:pointer}
+.thema button{cursor:pointer} .knop{cursor:pointer} #fout{color:var(--bad);min-height:1.4em;margin:0;text-align:center;font-size:.9rem}
+.menuknop{display:none;position:absolute;right:14px;top:18px;width:38px;height:38px;border:1px solid var(--line);border-radius:6px;background:var(--btn);color:var(--text);font-size:18px}
+header{position:relative} header .sub{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+@media(max-width:960px){.app{grid-template-columns:1fr}.menuknop{display:block}header{padding-right:64px}
+aside{position:fixed;left:0;top:0;z-index:20;width:250px;height:100dvh;transform:translateX(-100%);transition:transform .2s}
+.app.open aside{transform:none;box-shadow:var(--schaduw)}}
