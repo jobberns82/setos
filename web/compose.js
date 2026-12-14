@@ -74,7 +74,9 @@
 
   // opties: { maak (appVenster), titel, naam (bestaande app of leeg), compose (bestaand bestand of leeg), nieuw, tekst, doe(naam, yaml) }
   function composeVenster(o) {
-    const st = { dienst: '', image: '', restart: 'unless-stopped', poorten: [], poortenExtra: [], volumes: [], volumesExtra: [], env: [], extra: {}, boven: {} };
+    const nieuweDienst = () => ({ dienst: '', image: '', restart: 'unless-stopped', poorten: [], poortenExtra: [], volumes: [], volumesExtra: [], env: [], extra: {} });
+    const st = { diensten: [nieuweDienst()], boven: {} };
+    let ds = st.diensten[0];   // de service die in het formulier open staat
     let modus = o.compose ? 'yaml' : 'form';
     let yaml = o.compose || '';
     let naam = o.naam || '';
@@ -82,19 +84,23 @@
     // ---- compose maken uit het formulier
     const q = (s) => JSON.stringify(String(s));
     const sleutel = (s) => (/^[A-Za-z0-9_.-]+$/.test(s) ? s : q(s));
-    function genereer() {
-      const dienst = st.dienst || naam || 'app';
-      const r = ['services:', `  ${sleutel(dienst)}:`, `    image: ${q(st.image.trim())}`];
-      if (!('restart' in st.extra)) r.push(`    restart: ${q(st.restart)}`);
-      const poorten = st.poorten.filter((p) => p[0] || p[1]);
-      if (poorten.length || st.poortenExtra.length) r.push('    ports:', ...poorten.map((p) => `      - ${q(`${p[0]}:${p[1]}${p[2] === 'udp' ? '/udp' : ''}`)}`), ...st.poortenExtra.map((p) => `      - ${JSON.stringify(p)}`));
-      const mappen = st.volumes.filter((v) => v[0] || v[1]);
+    const dienstNaam = (d, i) => d.dienst || (st.diensten.length === 1 ? naam : '') || `service${i + 1}`;
+    function dienstRegels(ds, i) {
+      const r = [`  ${sleutel(dienstNaam(ds, i))}:`, `    image: ${q(ds.image.trim())}`];
+      if (!('restart' in ds.extra)) r.push(`    restart: ${q(ds.restart)}`);
+      const poorten = ds.poorten.filter((p) => p[0] || p[1]);
+      if (poorten.length || ds.poortenExtra.length) r.push('    ports:', ...poorten.map((p) => `      - ${q(`${p[0]}:${p[1]}${p[2] === 'udp' ? '/udp' : ''}`)}`), ...ds.poortenExtra.map((p) => `      - ${JSON.stringify(p)}`));
+      const mappen = ds.volumes.filter((v) => v[0] || v[1]);
       // een map met extra opties (bijvoorbeeld rslave) gaat in de lange schrijfwijze; JSON is geldige YAML
       const lang = (v) => JSON.stringify({ type: 'bind', source: v[0], target: v[1], ...(v[2] ? { read_only: true } : {}), bind: v[3] });
-      if (mappen.length || st.volumesExtra.length) r.push('    volumes:', ...mappen.map((v) => `      - ${v[3] ? lang(v) : q(`${v[0]}:${v[1]}${v[2] ? ':ro' : ''}`)}`), ...st.volumesExtra.map((v) => `      - ${JSON.stringify(v)}`));
-      const env = st.env.filter((e) => e[0].trim());
+      if (mappen.length || ds.volumesExtra.length) r.push('    volumes:', ...mappen.map((v) => `      - ${v[3] ? lang(v) : q(`${v[0]}:${v[1]}${v[2] ? ':ro' : ''}`)}`), ...ds.volumesExtra.map((v) => `      - ${JSON.stringify(v)}`));
+      const env = ds.env.filter((e) => e[0].trim());
       if (env.length) r.push('    environment:', ...env.map((e) => `      - ${q(`${e[0].trim()}=${e[1]}`)}`));
-      for (const [k, w] of Object.entries(st.extra)) r.push(`    ${sleutel(k)}: ${JSON.stringify(w)}`);   // JSON is geldige YAML
+      for (const [k, w] of Object.entries(ds.extra)) r.push(`    ${sleutel(k)}: ${JSON.stringify(w)}`);   // JSON is geldige YAML
+      return r;
+    }
+    function genereer() {
+      const r = ['services:', ...st.diensten.flatMap(dienstRegels)];
       for (const [k, w] of Object.entries(st.boven)) r.push(`${sleutel(k)}: ${JSON.stringify(w)}`);
       return `${r.join('\n')}\n`;
     }
@@ -106,34 +112,48 @@
       const slecht = (veld, tekst) => f.push({ veld, tekst });
       if (naamVeld && !APP_NAAM.test(naam)) slecht(naamVeld, naam ? 'Gebruik kleine letters, cijfers, - of _ en begin met een letter of cijfer' : 'Geef de app een naam');
       if (modus === 'form') {
-        if (!st.image.trim()) slecht(beeldVeld, 'Vul de image in, bijvoorbeeld jellyfin/jellyfin');
-        else if (/\s/.test(st.image.trim())) slecht(beeldVeld, 'In een image staan geen spaties');
-        const gezien = new Set();
-        st.poorten.forEach((p, i) => {
-          if (!p[0] && !p[1]) return;
-          const [a, b] = poortVelden[i];
-          const ok = (x) => /^\d{1,5}$/.test(x) && +x >= 1 && +x <= 65535;
-          if (!ok(p[0])) slecht(a, 'De poort op de server is een getal van 1 tot 65535');
-          else if (gezien.has(`${p[0]}/${p[2]}`)) slecht(a, `Poort ${p[0]} staat twee keer in de lijst`);
-          else gezien.add(`${p[0]}/${p[2]}`);
-          if (!ok(p[1])) slecht(b, 'De poort in de app is een getal van 1 tot 65535');
-        });
-        st.volumes.forEach((v, i) => {
-          if (!v[0] && !v[1]) return;
-          const [a, b] = mapVelden[i];
-          if (!v[0].trim()) slecht(a, 'Kies of typ de map op de server');
-          else if (!/^(\/|\$\{APPDATA\})/.test(v[0].trim())) slecht(a, 'Een map begint met / of met ${APPDATA}');
-          else if (v[0].includes(':')) slecht(a, 'In een pad staat geen dubbele punt');
-          if (!v[1].startsWith('/')) slecht(b, 'Het pad in de app begint met /');
-          else if (v[1].includes(':')) slecht(b, 'In een pad staat geen dubbele punt');
-        });
-        const namen = new Set();
-        st.env.forEach((e, i) => {
-          if (!e[0].trim() && !e[1]) return;
-          const a = envVelden[i];
-          if (!ENV_NAAM.test(e[0].trim())) slecht(a, 'Een naam bestaat uit letters, cijfers en _ en begint met een letter');
-          else if (namen.has(e[0].trim())) slecht(a, `${e[0].trim()} staat twee keer in de lijst`);
-          else namen.add(e[0].trim());
+        const meer = st.diensten.length > 1;
+        const gezienPoort = new Set();
+        const gezienNaam = new Set();
+        st.diensten.forEach((d, di) => {
+          const huidig = d === ds;
+          const voor = meer ? `${dienstNaam(d, di)}: ` : '';
+          const mark = (v) => (huidig && v ? v : tabKnoppen[di] || naamVeld);
+          const slecht = (v, tekst) => f.push({ veld: mark(v), tekst: voor + tekst });
+          if (meer) {
+            const n = dienstNaam(d, di);
+            if (!/^[A-Za-z0-9][A-Za-z0-9._-]*$/.test(n)) slecht(dienstNaamVeld, 'De naam van een service bestaat uit letters, cijfers, - of _');
+            else if (gezienNaam.has(n)) slecht(dienstNaamVeld, `De naam ${n} staat twee keer in de lijst`);
+            gezienNaam.add(n);
+          }
+          if (!d.image.trim()) slecht(beeldVeld, 'Vul de image in, bijvoorbeeld jellyfin/jellyfin');
+          else if (/\s/.test(d.image.trim())) slecht(beeldVeld, 'In een image staan geen spaties');
+          d.poorten.forEach((p, i) => {
+            if (!p[0] && !p[1]) return;
+            const [a, b] = huidig ? poortVelden[i] : [null, null];
+            const ok = (x) => /^\d{1,5}$/.test(x) && +x >= 1 && +x <= 65535;
+            if (!ok(p[0])) slecht(a, 'De poort op de server is een getal van 1 tot 65535');
+            else if (gezienPoort.has(`${p[0]}/${p[2]}`)) slecht(a, `Poort ${p[0]} staat twee keer in de lijst`);
+            else gezienPoort.add(`${p[0]}/${p[2]}`);
+            if (!ok(p[1])) slecht(b, 'De poort in de app is een getal van 1 tot 65535');
+          });
+          d.volumes.forEach((v, i) => {
+            if (!v[0] && !v[1]) return;
+            const [a, b] = huidig ? mapVelden[i] : [null, null];
+            if (!v[0].trim()) slecht(a, 'Kies of typ de map op de server');
+            else if (!/^(\/|\$\{APPDATA\})/.test(v[0].trim())) slecht(a, 'Een map begint met / of met ${APPDATA}');
+            else if (v[0].includes(':')) slecht(a, 'In een pad staat geen dubbele punt');
+            if (!v[1].startsWith('/')) slecht(b, 'Het pad in de app begint met /');
+            else if (v[1].includes(':')) slecht(b, 'In een pad staat geen dubbele punt');
+          });
+          const namen = new Set();
+          d.env.forEach((e, i) => {
+            if (!e[0].trim() && !e[1]) return;
+            const a = huidig ? envVelden[i] : null;
+            if (!ENV_NAAM.test(e[0].trim())) slecht(a, 'Een naam bestaat uit letters, cijfers en _ en begint met een letter');
+            else if (namen.has(e[0].trim())) slecht(a, `${e[0].trim()} staat twee keer in de lijst`);
+            else namen.add(e[0].trim());
+          });
         });
       }
       return f;
@@ -149,6 +169,8 @@
 
     // ---- onderdelen
     let poortVelden = [], mapVelden = [], envVelden = [];
+    let tabKnoppen = [];
+    const dienstNaamVeld = el('input');
     const inv = (ph, w, bij, extra) => {
       const i = el('input'); i.type = 'text'; i.placeholder = ph; i.setAttribute('aria-label', ph); i.value = w || '';
       i.autocomplete = 'off'; i.spellcheck = false; i.autocapitalize = 'none';
@@ -164,7 +186,7 @@
     if (naamVeld) {
       naamVeld.addEventListener('input', () => { naamVeld.value = naamVeld.value.toLowerCase().replace(/\s+/g, '-'); naam = naamVeld.value; status(); });
     }
-    const beeldVeld = inv('bijvoorbeeld jellyfin/jellyfin:latest', '', (w) => { st.image = w; });
+    const beeldVeld = inv('bijvoorbeeld jellyfin/jellyfin:latest', '', (w) => { ds.image = w; });
     const meldingen = el('div', 'cf-meld');
     const uitslag = el('div', 'cf-meld');
     const nota = el('p', 'klein');
@@ -174,22 +196,32 @@
 
     function tekenForm() {
       poortVelden = []; mapVelden = []; envVelden = [];
-      beeldVeld.value = st.image;
+      const meer = st.diensten.length > 1;
+      tabKnoppen = st.diensten.map((d, di) => knop(dienstNaam(d, di), d === ds ? 'knop cf-dienst' : 'knop licht cf-dienst', () => { ds = d; tekenForm(); }));
+      dienstNaamVeld.type = 'text'; dienstNaamVeld.placeholder = 'Naam van de service'; dienstNaamVeld.setAttribute('aria-label', 'Naam van de service');
+      dienstNaamVeld.autocomplete = 'off'; dienstNaamVeld.spellcheck = false; dienstNaamVeld.autocapitalize = 'none'; dienstNaamVeld.value = dienstNaam(ds, st.diensten.indexOf(ds));
+      dienstNaamVeld.oninput = () => { ds.dienst = dienstNaamVeld.value; tabKnoppen[st.diensten.indexOf(ds)].textContent = dienstNaam(ds, st.diensten.indexOf(ds)); status(); };
+      const nieuweService = knop('Service toevoegen', 'knop licht cf-plus', () => {
+        if (st.diensten.length === 1 && !ds.dienst) ds.dienst = naam || 'service1';
+        const n = nieuweDienst(); n.dienst = `service${st.diensten.length + 1}`; st.diensten.push(n); ds = n; tekenForm();
+      });
+      const weghalen = knop('Deze service verwijderen', 'knop licht cf-plus', () => { st.diensten.splice(st.diensten.indexOf(ds), 1); ds = st.diensten[0]; tekenForm(); });
+      beeldVeld.value = ds.image;
       const restart = el('select'); restart.name = 'herstart'; restart.setAttribute('aria-label', 'Herstarten');
-      for (const [w, t] of RESTART) { const op = el('option', '', t); op.value = w; op.selected = w === st.restart; restart.append(op); }
-      restart.disabled = 'restart' in st.extra;
-      restart.addEventListener('change', () => { st.restart = restart.value; });
+      for (const [w, t] of RESTART) { const op = el('option', '', t); op.value = w; op.selected = w === ds.restart; restart.append(op); }
+      restart.disabled = 'restart' in ds.extra;
+      restart.addEventListener('change', () => { ds.restart = restart.value; });
 
-      const poorten = st.poorten.map((p, i) => {
+      const poorten = ds.poorten.map((p, i) => {
         const a = inv('Poort op de server', p[0], (w) => { p[0] = w; }, 'numeric');
         const b = inv('Poort in de app', p[1], (w) => { p[1] = w; }, 'numeric');
         const s = el('select'); s.name = 'protocol'; s.setAttribute('aria-label', 'Protocol');
         for (const x of ['tcp', 'udp']) { const op = el('option', '', x.toUpperCase()); op.value = x; op.selected = p[2] === x; s.append(op); }
         s.addEventListener('change', () => { p[2] = s.value; status(); });
         poortVelden.push([a, b]);
-        return el('div', 'cf-rij cf-poort', a, b, s, weg(st.poorten, i));
+        return el('div', 'cf-rij cf-poort', a, b, s, weg(ds.poorten, i));
       });
-      const mappen = st.volumes.map((v, i) => {
+      const mappen = ds.volumes.map((v, i) => {
         const a = inv('Map op de server, bijvoorbeeld /mnt/data/films', v[0], (w) => { v[0] = w; });
         const b = inv('Pad in de app, bijvoorbeeld /media', v[1], (w) => { v[1] = w; });
         const kies = knop('Kies map', 'knop licht', () => kiesMap((pad) => { v[0] = pad; a.value = pad; status(); }));
@@ -201,25 +233,27 @@
         const ro = el('input'); ro.type = 'checkbox'; ro.name = 'alleenlezen'; ro.checked = v[2];
         ro.addEventListener('change', () => { v[2] = ro.checked; });
         mapVelden.push([a, b]);
-        return el('div', 'cf-blok', a, kies, app, b, el('label', 'vink', ro, 'Alleen lezen'), weg(st.volumes, i));
+        return el('div', 'cf-blok', a, kies, app, b, el('label', 'vink', ro, 'Alleen lezen'), weg(ds.volumes, i));
       });
-      const env = st.env.map((e, i) => {
+      const env = ds.env.map((e, i) => {
         const a = inv('Naam', e[0], (w) => { e[0] = w; });
         const b = inv('Waarde', e[1], (w) => { e[1] = w; });
         envVelden.push(a);
-        return el('div', 'cf-rij cf-env', a, b, weg(st.env, i));
+        return el('div', 'cf-rij cf-env', a, b, weg(ds.env, i));
       });
-      const extra = [...new Set([...Object.keys(st.extra), ...Object.keys(st.boven)]),
-        ...(st.volumesExtra.length ? [`${st.volumesExtra.length} extra ${st.volumesExtra.length === 1 ? 'volume' : 'volumes'}`] : []),
-        ...(st.poortenExtra.length ? [`${st.poortenExtra.length} extra ${st.poortenExtra.length === 1 ? 'poort' : 'poorten'}`] : []),
-        ...st.volumes.filter((v) => v[3]).map((v) => `opties bij ${v[1]} (${Object.values(v[3]).join(', ')})`)];
+      const extra = [...new Set([...Object.keys(ds.extra), ...Object.keys(st.boven)]),
+        ...(ds.volumesExtra.length ? [`${ds.volumesExtra.length} extra ${ds.volumesExtra.length === 1 ? 'volume' : 'volumes'}`] : []),
+        ...(ds.poortenExtra.length ? [`${ds.poortenExtra.length} extra ${ds.poortenExtra.length === 1 ? 'poort' : 'poorten'}`] : []),
+        ...ds.volumes.filter((v) => v[3]).map((v) => `opties bij ${v[1]} (${Object.values(v[3]).join(', ')})`)];
       inhoud.replaceChildren(
+        ...(meer ? [el('div', 'cf-diensten', ...tabKnoppen), el('label', 'cf-veld', el('span', 'klein', 'Naam van de service'), dienstNaamVeld)] : []),
         el('label', 'cf-veld', el('span', 'klein', 'Image'), beeldVeld),
         el('label', 'cf-veld', el('span', 'klein', 'Herstarten'), restart),
-        sectie('Poorten', 'Met welke poort open je de app op deze server?', poorten, 'Poort toevoegen', () => { st.poorten.push(['', '', 'tcp']); tekenForm(); }),
-        sectie('Mappen', 'Welke map op de server gebruikt de app, en waar ziet de app die?', mappen, 'Map toevoegen', () => { st.volumes.push(['', '', false, null]); tekenForm(); }),
-        sectie('Variabelen', 'Instellingen van de app, zoals een gebruikersnaam.', env, 'Variabele toevoegen', () => { st.env.push(['', '']); tekenForm(); }),
+        sectie('Poorten', 'Met welke poort open je de app op deze server?', poorten, 'Poort toevoegen', () => { ds.poorten.push(['', '', 'tcp']); tekenForm(); }),
+        sectie('Mappen', 'Welke map op de server gebruikt de app, en waar ziet de app die?', mappen, 'Map toevoegen', () => { ds.volumes.push(['', '', false, null]); tekenForm(); }),
+        sectie('Variabelen', 'Instellingen van de app, zoals een gebruikersnaam.', env, 'Variabele toevoegen', () => { ds.env.push(['', '']); tekenForm(); }),
         extra.length ? el('p', 'klein', `Overige instellingen uit het bestand blijven ongewijzigd bewaard: ${extra.join(', ')}. Wijzigen kan in de weergave Compose.`) : '',
+        el('div', 'cf-sectie', el('div', 'knoppen cf-links', nieuweService, ...(meer ? [weghalen] : []))),
         nota);
       status();
     }
@@ -246,8 +280,9 @@
         try {
           const j = await post('lees', { compose: yaml });
           if (!j.kan) { nota.textContent = ''; uitslag.replaceChildren(el('p', 'klein waarschuw', j.reden)); return; }
-          Object.assign(st, { poortenExtra: [], volumesExtra: [], boven: {} }, j.formulier);
-          st.restart = j.formulier.restart;
+          st.diensten = j.formulier.diensten.map((d) => ({ ...nieuweDienst(), ...d }));
+          st.boven = j.formulier.boven || {};
+          ds = st.diensten[0];
           if (j.weggelaten.length) nota.textContent = `Weggelaten: ${j.weggelaten.join(', ')} (instellingen van ZimaOS die hier niet nodig zijn).`;
           modus = 'form';
         } catch (e) { uitslag.replaceChildren(el('p', 'klein waarschuw', e.message)); return; }

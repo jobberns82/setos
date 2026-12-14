@@ -1057,36 +1057,39 @@ def valideer_compose(d):
     return {"fouten": fouten, "waarschuwingen": waarsch}
 
 def compose_naar_formulier(d):
-    """Vertaalt een compose-bestand met één service naar de velden van het formulier.
+    """Vertaalt een compose-bestand naar de velden van het formulier (per service).
     Wat het formulier niet kent (andere volumes, poortbereiken, netwerken, healthcheck, enzovoort) blijft ongemoeid bewaard."""
     cfg = lees_compose(str(d.get("compose", "")))
     diensten = cfg.get("services") or {}
-    if len(diensten) != 1:
-        return {"kan": False, "reden": "Het bestand heeft meer dan één service. Dat kan alleen in de weergave Compose."}
-    (dienst, s), = diensten.items()
-    poorten, poorten_extra, mappen, mappen_extra = [], [], [], []
-    for p in s.get("ports") or []:
-        if p.get("host_ip") or not str(p.get("published", "")).isdigit() or not p.get("target") or set(p) - {"mode", "target", "published", "protocol"}:
-            poorten_extra.append(p)
-        else:
-            poorten.append([str(p["published"]), str(p["target"]), p.get("protocol", "tcp")])
-    for v in s.get("volumes") or []:
-        if v.get("type") != "bind" or not v.get("source") or set(v) - {"type", "source", "target", "read_only", "bind"}:
-            mappen_extra.append(v)
-        else:
-            mappen.append([v["source"], v["target"], bool(v.get("read_only")), v.get("bind") or None])
-    omgeving = s.get("environment") or {}
-    env = [[k, "" if w is None else str(w)] for k, w in omgeving.items()]
-    restart = s.get("restart") or "no"
-    extra = {}
-    for k, w in s.items():
-        if k in ("image", "ports", "volumes", "environment") or w is None:
-            continue
-        if k == "restart" and restart in ("no", "always", "unless-stopped", "on-failure"):
-            continue
-        if k == "networks" and set(w) <= {"default"}:
-            continue
-        extra[k] = w
+    if not diensten:
+        return {"kan": False, "reden": "Er staat geen service in het bestand."}
+    lijst = []
+    for dienst, s in diensten.items():
+        poorten, poorten_extra, mappen, mappen_extra = [], [], [], []
+        for p in s.get("ports") or []:
+            if p.get("host_ip") or not str(p.get("published", "")).isdigit() or not p.get("target") or set(p) - {"mode", "target", "published", "protocol"}:
+                poorten_extra.append(p)
+            else:
+                poorten.append([str(p["published"]), str(p["target"]), p.get("protocol", "tcp")])
+        for v in s.get("volumes") or []:
+            if v.get("type") != "bind" or not v.get("source") or set(v) - {"type", "source", "target", "read_only", "bind"}:
+                mappen_extra.append(v)
+            else:
+                mappen.append([v["source"], v["target"], bool(v.get("read_only")), v.get("bind") or None])
+        env = [[k, "" if w is None else str(w)] for k, w in (s.get("environment") or {}).items()]
+        restart = s.get("restart") or "no"
+        extra = {}
+        for k, w in s.items():
+            if k in ("image", "ports", "volumes", "environment") or w is None:
+                continue
+            if k == "restart" and restart in ("no", "always", "unless-stopped", "on-failure"):
+                continue
+            if k == "networks" and set(w) <= {"default"}:
+                continue
+            extra[k] = w
+        lijst.append({"dienst": dienst, "image": s.get("image", ""), "restart": restart if "restart" not in extra else "no",
+                      "poorten": poorten, "poortenExtra": poorten_extra, "volumes": mappen, "volumesExtra": mappen_extra,
+                      "env": env, "extra": extra})
     boven = {k: w for k, w in cfg.items() if k not in ("name", "services", "networks") and not k.startswith("x-") and w}
     nw = {k: w for k, w in (cfg.get("networks") or {}).items() if k != "default"}
     if nw:
@@ -1098,10 +1101,7 @@ def compose_naar_formulier(d):
                     w.pop("name")
                 for leeg in [x for x, y in w.items() if y in ({}, None)]:
                     w.pop(leeg)
-    uit = {"dienst": dienst, "image": s.get("image", ""), "restart": restart if "restart" not in extra else "no",
-           "poorten": poorten, "poortenExtra": poorten_extra, "volumes": mappen, "volumesExtra": mappen_extra,
-           "env": env, "extra": extra, "boven": boven}
-    uit = json.loads(json.dumps(uit).replace(SENTINEL, "${APPDATA}"))
+    uit = json.loads(json.dumps({"diensten": lijst, "boven": boven}).replace(SENTINEL, "${APPDATA}"))
     return {"kan": True, "formulier": uit, "weggelaten": sorted(k for k in cfg if k.startswith("x-"))}
 
 def beheer_apps(actie, d, zelf):

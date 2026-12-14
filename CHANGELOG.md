@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.8.2 (2026-12-14)
+- Apps: het formulier opent nu ook een compose-bestand met meerdere services. Elke service krijgt een eigen tab met eigen image, poorten, mappen en variabelen; je kunt services toevoegen en verwijderen. Alles wat het formulier niet kent (zoals depends_on en named volumes) blijft ongewijzigd bewaard.
+- De controle in het formulier kijkt over alle services, bijvoorbeeld naar een poort die twee keer wordt gebruikt.
+
 ## 0.8.1 (2026-12-14)
 - Apps: het formulier opent nu elk compose-bestand met één service, ook met mapopties zoals rslave, extra volumes, poortbereiken, eigen netwerken en healthchecks. Wat het formulier niet kent, blijft ongewijzigd bewaard (de lijst staat onder het formulier). Eerder werd zo'n bestand ten onrechte geweigerd.
 
