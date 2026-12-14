@@ -55,7 +55,11 @@
   }
 
   window.haalDiensten = haalDiensten;
+  let kaart = null, sleutel = '';
   window.dienstenKaart = () => {
+    const nu = JSON.stringify(lijst);
+    if (kaart && nu === sleutel) return kaart;   // zelfde element laten staan, zodat een klik niet verloren gaat bij het verversen
+    sleutel = nu;
     const tegels = lijst.map((x) => {
       const a = el('a', 'dienst', logo(x, 'dlogo'), el('span', 'dtekst', el('b', '', x.naam), el('small', '', host(x.url))));
       a.href = x.url; a.target = '_blank'; a.rel = 'noopener';
@@ -64,7 +68,8 @@
       return el('div', 'dwrap', a, w);
     });
     const kop = el('div', 'dkop', el('b', '', 'Diensten'), ib('plus', 'Dienst toevoegen', () => formulier(null)));
-    return el('div', 'kaart dkaart', kop, tegels.length ? el('div', 'dgrid', ...tegels) : el('div', 'klein', 'Nog geen diensten. Kies + om een dienst met logo en url toe te voegen.'));
+    kaart = el('div', 'kaart dkaart', kop, tegels.length ? el('div', 'dgrid', ...tegels) : el('div', 'klein', 'Nog geen diensten. Kies + om een dienst met logo en url toe te voegen.'));
+    return kaart;
   };
   haalDiensten();
   setInterval(haalDiensten, 15000);

@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.9.4 (2026-12-14)
+- Dashboard: het blok Diensten blijft bij het verversen hetzelfde element, zodat een klik op een tegel niet meer verloren kan gaan (probleem in Safari).
+
 ## 0.9.3 (2026-12-14)
 - Containers: een app met maar één container staat nu op één regel, met de pictogrammen van de app en de container samen. Apps met meerdere containers houden hun kop.
 
