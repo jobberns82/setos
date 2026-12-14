@@ -317,3 +317,31 @@ dialog.sp{width:min(680px,94vw);display:flex;flex-direction:column;gap:10px} dia
 .sprij .wie{flex-direction:row;flex-wrap:wrap;align-items:baseline;gap:2px 10px;overflow-wrap:normal} .sprij .wie .balk{width:110px;margin:0;align-self:center}
 .sprij .acties{display:flex;gap:6px} .sprij .acties .knop{padding:3px 10px;font-size:.8rem}
 dialog.sp .knoppen{display:flex;justify-content:flex-end;align-items:center;gap:8px}
+
+/* 0.11.9: dezelfde lettergroottes bij schijven en containers */
+.hoofd main .sd .wie b{font-size:14.5px;font-weight:650}
+.hoofd main .sd .wie .klein,.hoofd main .sd .acties .klein{font-size:12.5px}
+.hoofd main .sd .rol{font-size:10px;font-weight:500;padding:0 7px;height:15px;display:inline-flex;align-items:center;line-height:1}
+
+/* 0.12.0: containers en schijven in dezelfde stijl en maten als Bestanden: rij van 55 px, naam 15 px vet met de gegevens eronder (13,6 px), dunne lijn tussen de rijen, witruimte rond de lijst */
+.hoofd main .ctlijst{padding:6px 14px 10px}
+.hoofd main .ct-bar{padding:4px 8px 10px;border-bottom:1px solid var(--line)}
+.hoofd main .ct{padding:3px 8px;min-height:55px;gap:10px;border-radius:0}
+.hoofd main .ct-wie{display:flex;flex-direction:column;min-width:0;flex:1}
+.hoofd main .ct-wie .ct-naam{flex:none;max-width:none;font-size:15px;font-weight:700;line-height:1.45}
+.hoofd main .ct-wie .ct-info{flex:none;font-size:13.6px;line-height:1.45}
+.hoofd main .ct-kol,.hoofd main .ct-kort{font-size:13.6px}
+.hoofd main .ct-kop{padding:6px 8px 2px}
+@media(min-width:820px){
+  .hoofd main .ct{grid-template-columns:14px minmax(0,1fr) 108px 84px 118px 150px;gap:10px}
+}
+.hoofd main .sd .persoon.kop{grid-template-columns:28px minmax(0,1fr) auto minmax(0,auto) 16px;gap:10px;padding:3px 8px;min-height:55px;border-radius:0}
+.hoofd main .sd .avatar{width:28px;height:28px;color:var(--accent)} .hoofd main .sd .avatar svg{width:24px;height:24px}
+.hoofd main .sd .wie{flex-direction:column;align-items:stretch;gap:0;white-space:nowrap;overflow:hidden}
+.hoofd main .sd .wie b{font-size:15px;font-weight:700;line-height:1.45}
+.hoofd main .sd .wie .klein,.hoofd main .sd .acties .klein{font-size:13.6px;line-height:1.45;overflow:hidden;text-overflow:ellipsis}
+.hoofd main .sd .rol{font-size:10px}
+/* 0.12.0: regelafstand 8 px tussen naam en gegevens, precies als bij Bestanden */
+.hoofd main .ct-wie{gap:8px} .hoofd main .ct-wie .ct-naam,.hoofd main .ct-wie .ct-info{line-height:normal}
+.hoofd main .sd .wie{gap:8px} .hoofd main .sd .wie b,.hoofd main .sd .wie .klein{line-height:normal}
+.hoofd main .ct,.hoofd main .sd .persoon.kop{min-height:0}

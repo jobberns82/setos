@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.12.0 (2026-12-14)
+- Containers en Schijven hebben dezelfde stijl en maten als Bestanden: rijen van 55 px, naam 15 px vet met de gegevens eronder, dunne lijn tussen de rijen en witruimte rond de lijst. De inhoud van de regels is gelijk gebleven.
+
+## 0.11.9 (2026-12-14)
+- Schijven: dezelfde lettergroottes als bij containers (naam 14,5, gegevens 12,5, label 10).
+
 ## 0.11.8 (2026-12-14)
 - Schijven: de details (partities, aankoppelen, ontkoppelen, formatteren) staan in een venster per schijf in plaats van uitklappen. De rijen zijn even hoog als de containerrijen.
 

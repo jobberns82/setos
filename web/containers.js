@@ -279,7 +279,7 @@
       bes ? bes.verwijder : ['Verwijderen', 'bak', () => verwijderContainer(c), true]];
     const meer = ib('meer', 'Meer', () => keuzemenu(meer, menuRegels));
     if (bezig || klus) meer.disabled = true;
-    const rij = el('div', `ct${metUpdate || (app && app.update) ? ' upd' : ''}`, stip(c), naam, info, kort, op, gz, nm, el('div', 'ct-acties', herstart, startStop, logKnop, draait ? term : leeg(), meer));
+    const rij = el('div', `ct${metUpdate || (app && app.update) ? ' upd' : ''}`, stip(c), el('div', 'ct-wie', naam, info), kort, op, gz, nm, el('div', 'ct-acties', herstart, startStop, logKnop, draait ? term : leeg(), meer));
     return rij;
   }
   function verwijderContainer(c) {
