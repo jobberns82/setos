@@ -75,7 +75,7 @@ function venster(titel, inhoud, actie, gevaar) {
     try {
       const data = Object.fromEntries([...f.querySelectorAll('input, select')].map((i) => [i.name, i.type === 'checkbox' ? i.checked : i.value]));
       await actie.doe(data);
-      d.close(); await ({ '#shares': haalShares, '#schijven': haalSchijven }[location.hash] || haalGebruikers)();
+      d.close(); await ({ '#shares': haalShares, '#schijven': haalSchijven, '#bestanden': haalMap }[location.hash] || haalGebruikers)();
     } catch (er) { fout.textContent = er.message; }
     ok.disabled = false; ok.textContent = tekst;
   });
@@ -253,7 +253,7 @@ function teken() {
   $('#teller').hidden = !gegevens.updates;
   $('button.uit span').textContent = `Uitloggen (${gegevens.gebruiker})`;
   const pagina = actief.hash;
-  $('#inhoud').replaceChildren(...(actief === links[0] ? dashboard(gegevens) : pagina === '#gebruikers' ? gebruikers() : pagina === '#shares' ? shares() : pagina === '#schijven' ? schijvenPagina() : [el('div', 'kaart', el('h2', '', naam), el('div', 'klein', 'Dit onderdeel volgt in een latere fase.'))]));
+  $('#inhoud').replaceChildren(...(actief === links[0] ? dashboard(gegevens) : pagina === '#gebruikers' ? gebruikers() : pagina === '#shares' ? shares() : pagina === '#schijven' ? schijvenPagina() : pagina === '#bestanden' ? bestandenPagina() : [el('div', 'kaart', el('h2', '', naam), el('div', 'klein', 'Dit onderdeel volgt in een latere fase.'))]));
 }
 
 async function haal() {
@@ -265,7 +265,7 @@ async function haal() {
   } catch { $('#sub').textContent = 'Geen verbinding met de server'; }
 }
 
-addEventListener('hashchange', () => { $('.app').classList.remove('open'); teken(); if (location.hash === '#gebruikers') haalGebruikers(); if (location.hash === '#shares') haalShares(); if (location.hash === '#schijven') haalSchijven(); });
+addEventListener('hashchange', () => { $('.app').classList.remove('open'); teken(); if (location.hash === '#gebruikers') haalGebruikers(); if (location.hash === '#shares') haalShares(); if (location.hash === '#schijven') haalSchijven(); if (location.hash === '#bestanden') haalMap(); });
 $('.menuknop').addEventListener('click', (e) => { e.stopPropagation(); $('.app').classList.toggle('open'); });
 $('.hoofd').addEventListener('click', () => $('.app').classList.remove('open'));
 $('button.uit').addEventListener('click', async () => { await fetch('/api/uitloggen', { method: 'POST' }); location.replace('/login'); });

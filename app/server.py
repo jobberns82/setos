@@ -1,6 +1,6 @@
 #!/usr/bin/python3
 """SetOS: beheerpaneel voor Debian. Alleen de standaardbibliotheek en python3-pam."""
-import grp, hashlib, ipaddress, json, os, pwd, re, secrets, shutil, socket, subprocess, threading, time
+import grp, hashlib, urllib.parse, ipaddress, json, os, pwd, re, secrets, shutil, socket, subprocess, threading, time
 from http import cookies
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import PAM   # uit het Debian-pakket python3-pam
@@ -553,10 +553,199 @@ def beheer_schijven(actie, d, zelf):
     else:
         raise Fout("Onbekende actie")
 
+# ---- Bestanden ----
+# Alleen binnen de wortels: aangekoppelde schijven (/mnt, /media), de shares en de persoonlijke mappen.
+# Elk pad wordt opgelost (ook via koppelingen) en moet binnen zijn wortel blijven.
+PRULLENBAK = ".prullenbak"          # zelfde map als in Files: in de bovenste map van elke wortel
+DEEL = ".setos-deel"                # half geüploade bestanden
+
+def wortels():
+    uit = {}
+    gezien = set()
+    for regel in lees("/proc/mounts").splitlines():
+        mp = re.sub(r"\\([0-7]{3})", lambda m: chr(int(m[1], 8)), regel.split()[1])
+        for basis, sleutel in (("/mnt/", "m"), ("/media/", "x")):
+            naam = mp[len(basis):]
+            if mp.startswith(basis) and naam and "/" not in naam and mp not in gezien:
+                gezien.add(mp)
+                uit[f"{sleutel}.{naam}"] = {"naam": naam, "abs": mp, "soort": "schijf"}
+    if os.path.isdir(SHARE_MAP):
+        uit["shares"] = {"naam": "Shares", "abs": SHARE_MAP, "soort": "shares"}
+    uit["home"] = {"naam": "Persoonlijke mappen", "abs": "/home", "soort": "home"}
+    return uit
+
+def ongeldige_naam(n):
+    return not n or n in (".", "..") or "/" in n or "\0" in n or len(n.encode()) > 255 or n.endswith(DEEL)
+
+def los_op(rel, mag_bak=False):
+    """'m.Films/Series/x' -> (wortel, absoluut pad). Weigert alles buiten de wortel."""
+    delen = [d for d in str(rel).split("/") if d != ""]
+    if not delen:
+        raise Fout("Kies eerst een schijf of map")
+    w = wortels().get(delen[0])
+    if not w:
+        raise Fout("Deze schijf of map bestaat niet (meer)")
+    if any(ongeldige_naam(d) for d in delen[1:]) or (len(delen) > 1 and delen[1] == PRULLENBAK and not mag_bak):
+        raise Fout("Ongeldig pad")
+    basis = os.path.realpath(w["abs"])
+    pad = os.path.realpath(os.path.join(basis, *delen[1:]))
+    if pad != basis and not pad.startswith(basis + os.sep):
+        raise Fout("Dit pad ligt buiten de schijf")
+    return w, basis, pad
+
+def zelfde_eigenaar(pad):
+    """Nieuwe bestanden krijgen de eigenaar van hun map (SetOS draait als root)."""
+    st = os.stat(os.path.dirname(pad))
+    os.lchown(pad, st.st_uid, st.st_gid)
+
+def maplijst(rel):
+    if not str(rel).strip("/"):
+        uit = []
+        for sleutel, w in wortels().items():
+            try:
+                t = shutil.disk_usage(w["abs"])
+                uit.append({"id": sleutel, "naam": w["naam"], "soort": w["soort"], "vrij": t.free, "totaal": t.total})
+            except OSError:
+                pass
+        return {"wortels": uit, "bak": len(baklijst())}
+    w, basis, pad = los_op(rel)
+    if not os.path.isdir(pad):
+        raise Fout("Deze map bestaat niet (meer)")
+    items = []
+    with os.scandir(pad) as it:
+        for e in it:
+            if (pad == basis and e.name in (PRULLENBAK, "lost+found")) or e.name.endswith(DEEL):
+                continue
+            try:
+                st = e.stat()
+                items.append({"naam": e.name, "map": e.is_dir(), "grootte": None if e.is_dir() else st.st_size, "gewijzigd": int(st.st_mtime * 1000)})
+            except OSError:
+                items.append({"naam": e.name, "map": False, "grootte": None, "gewijzigd": None})
+    t = shutil.disk_usage(pad)
+    return {"items": items, "vrij": t.free, "totaal": t.total}
+
+def baklijst():
+    uit = []
+    for sleutel, w in wortels().items():
+        bak = os.path.join(w["abs"], PRULLENBAK)
+        try:
+            namen = os.listdir(bak)
+        except OSError:
+            continue
+        for n in namen:
+            if n.endswith(".json"):
+                try:
+                    with open(os.path.join(bak, n)) as f:
+                        info = json.load(f)
+                    uit.append({"id": f"{sleutel}/{n[:-5]}", "naam": info["naam"], "pad": info["pad"], "map": info.get("map", False),
+                                "grootte": info.get("grootte"), "verwijderd": info.get("verwijderd"), "wortel": w["naam"]})
+                except (OSError, ValueError, KeyError):
+                    pass
+    return sorted(uit, key=lambda x: -(x["verwijderd"] or 0))
+
+def bakitem(bid):
+    sleutel, _, nr = str(bid).partition("/")
+    w = wortels().get(sleutel)
+    if not w or not re.fullmatch(r"[0-9]+-[0-9a-f]+", nr):
+        raise Fout("Dit staat niet meer in de prullenbak")
+    bak = os.path.join(w["abs"], PRULLENBAK)
+    try:
+        with open(os.path.join(bak, nr + ".json")) as f:
+            info = json.load(f)
+    except (OSError, ValueError):
+        raise Fout("Dit staat niet meer in de prullenbak")
+    if ongeldige_naam(info.get("naam", "")):
+        raise Fout("Dit item is beschadigd")
+    return sleutel, bak, nr, info
+
+def naar_bak(pad, basis, rel):
+    bak = os.path.join(basis, PRULLENBAK)
+    os.makedirs(bak, exist_ok=True)
+    nr = f"{int(time.time() * 1000)}-{secrets.token_hex(3)}"
+    st = os.lstat(pad)
+    os.mkdir(os.path.join(bak, nr))
+    try:
+        os.rename(pad, os.path.join(bak, nr, os.path.basename(pad)))
+    except OSError as e:
+        os.rmdir(os.path.join(bak, nr))
+        raise Fout(f"{os.path.basename(pad)} kan niet naar de prullenbak" + (" (andere schijf)" if e.errno == 18 else ""))
+    schrijf(os.path.join(bak, nr + ".json"), json.dumps({"pad": rel, "naam": os.path.basename(pad), "map": os.path.isdir(os.path.join(bak, nr, os.path.basename(pad))),
+                                                          "grootte": None if os.path.isdir(os.path.join(bak, nr, os.path.basename(pad))) else st.st_size, "verwijderd": int(time.time() * 1000)}))
+
+def beheer_bestanden(actie, d, zelf):
+    try:
+        if actie == "nieuwemap":
+            naam = str(d.get("naam", "")).strip()
+            if ongeldige_naam(naam) or naam == PRULLENBAK:
+                raise Fout("Die naam kan niet")
+            _, _, map_ = los_op(d.get("pad"))
+            nieuw = os.path.join(map_, naam)
+            os.mkdir(nieuw)
+            zelfde_eigenaar(nieuw)
+        elif actie == "hernoem":
+            naam = str(d.get("naam", "")).strip()
+            if ongeldige_naam(naam) or naam == PRULLENBAK:
+                raise Fout("Die naam kan niet")
+            _, basis, oud = los_op(d.get("pad"))
+            if oud == basis:
+                raise Fout("Een schijf kun je hier niet hernoemen")
+            nieuw = os.path.join(os.path.dirname(oud), naam)
+            if os.path.lexists(nieuw):
+                raise Fout("Er bestaat al iets met die naam")
+            os.rename(oud, nieuw)
+        elif actie == "verwijder":
+            paden = d.get("paden")
+            if not isinstance(paden, list) or not paden:
+                raise Fout("Niets gekozen")
+            for rel in paden:
+                _, basis, pad = los_op(rel)
+                if pad == basis:
+                    raise Fout("Een hele schijf kun je hier niet verwijderen")
+                naar_bak(pad, basis, str(rel))
+                print(f"Bestanden: {zelf} verplaatste {pad} naar de prullenbak", flush=True)
+        elif actie == "terugzetten":
+            sleutel, bak, nr, info = bakitem(d.get("id"))
+            _, basis, doel = los_op(info["pad"])
+            if os.path.lexists(doel):
+                raise Fout(f"Op de oude plek staat al iets met de naam {info['naam']}")
+            if not os.path.isdir(os.path.dirname(doel)):
+                raise Fout("De map waar dit stond bestaat niet meer")
+            if not doel.startswith(basis + os.sep):
+                raise Fout("Ongeldig pad")
+            os.rename(os.path.join(bak, nr, info["naam"]), doel)
+            os.rmdir(os.path.join(bak, nr))
+            os.remove(os.path.join(bak, nr + ".json"))
+        elif actie == "definitief":
+            # gegevens echt weg: wachtwoord als extra controle
+            if not controleer(zelf, str(d.get("wachtwoord", ""))):
+                time.sleep(2)
+                raise Fout("Het wachtwoord klopt niet")
+            ids = [i["id"] for i in baklijst()] if d.get("alles") is True else d.get("ids")
+            if not isinstance(ids, list) or not ids:
+                raise Fout("Niets gekozen")
+            for bid in ids:
+                sleutel, bak, nr, info = bakitem(bid)
+                weg = os.path.join(bak, nr)
+                if os.path.islink(weg) or not os.path.realpath(weg).startswith(os.path.realpath(bak) + os.sep):
+                    raise Fout("Ongeldig item")
+                shutil.rmtree(weg)
+                os.remove(weg + ".json")
+                print(f"Bestanden: {zelf} verwijderde {info['naam']} definitief", flush=True)
+        else:
+            raise Fout("Onbekende actie")
+    except FileExistsError:
+        raise Fout("Er bestaat al iets met die naam")
+    except FileNotFoundError:
+        raise Fout("Dit bestaat niet (meer). Vernieuw de map.")
+    except PermissionError:
+        raise Fout("Hier mag niet worden geschreven")
+    except OSError as e:
+        raise Fout("De schijf is vol" if e.errno == 28 else "Dat is niet gelukt")
+
 BESTANDEN = {"/": ("index.html", "text/html"), "/login": ("login.html", "text/html"),
              "/stijl.css": ("stijl.css", "text/css"), "/app.js": ("app.js", "text/javascript"),
              "/thema.js": ("thema.js", "text/javascript"), "/login.js": ("login.js", "text/javascript"),
-             "/icon.svg": ("icon.svg", "image/svg+xml")}
+             "/icon.svg": ("icon.svg", "image/svg+xml"), "/bestanden.js": ("bestanden.js", "text/javascript")}
 
 class Aanvraag(BaseHTTPRequestHandler):
     server_version, sys_version, timeout = "SetOS", "", 30
@@ -600,6 +789,75 @@ class Aanvraag(BaseHTTPRequestHandler):
         s = sessies.get(self.token())
         return s[0] if s and s[1] > time.time() and mag_beheren(s[0]) else None
 
+    def download(self, rel):
+        _, _, pad = los_op(rel)
+        if not os.path.isfile(pad):
+            raise Fout("Dit is geen bestand")
+        naam = os.path.basename(pad)
+        with open(pad, "rb") as f:
+            grootte = os.fstat(f.fileno()).st_size
+            self.send_response(200)
+            for k, v in [("Content-Type", "application/octet-stream"), ("Content-Length", str(grootte)), ("Cache-Control", "no-store"),
+                         ("X-Content-Type-Options", "nosniff"),
+                         ("Content-Disposition", "attachment; filename*=UTF-8''" + urllib.parse.quote(naam, safe=""))]:
+                self.send_header(k, v)
+            self.end_headers()
+            try:
+                shutil.copyfileobj(f, self.wfile, 1024 * 1024)
+            except (BrokenPipeError, ConnectionResetError):
+                pass
+
+    def do_PUT(self):
+        if not self.lokaal():
+            return self.antwoord(403, {"fout": "Alleen vanaf het thuisnetwerk"})
+        herkomst = self.headers.get("Origin")
+        if herkomst and herkomst.split("://", 1)[-1] != self.headers.get("Host"):
+            return self.antwoord(403, {"fout": "Verkeerde herkomst"})
+        zelf = self.gebruiker()
+        if not zelf:
+            return self.antwoord(401, {"fout": "Niet ingelogd"})
+        if urllib.parse.urlsplit(self.path).path != "/api/upload":
+            return self.antwoord(404, {"fout": "Niet gevonden"})
+        q = urllib.parse.parse_qs(urllib.parse.urlsplit(self.path).query)
+        naam, deel = q.get("naam", [""])[0], None
+        try:
+            lengte = int(self.headers.get("Content-Length", "-1"))
+            if lengte < 0:
+                raise Fout("Ongeldige aanvraag")
+            if ongeldige_naam(naam) or naam == PRULLENBAK:
+                raise Fout(f"De naam {naam} kan niet")
+            _, _, map_ = los_op(q.get("pad", [""])[0])
+            doel = os.path.join(map_, naam)
+            if os.path.lexists(doel):
+                raise Fout(f"{naam} bestaat hier al")
+            deel = os.path.join(map_, f".{naam[:200]}.{secrets.token_hex(3)}{DEEL}")
+            with open(deel, "xb") as f:
+                over = lengte
+                while over:
+                    stuk = self.rfile.read(min(over, 1024 * 1024))
+                    if not stuk:
+                        raise Fout("De upload is afgebroken")
+                    f.write(stuk)
+                    over -= len(stuk)
+            if os.path.lexists(doel):
+                raise Fout(f"{naam} bestaat hier al")
+            os.rename(deel, doel)
+            deel = None
+            zelfde_eigenaar(doel)
+            return self.antwoord(200, {})
+        except Fout as f:
+            self.close_connection = True
+            return self.antwoord(400, {"fout": str(f)})
+        except OSError as e:
+            self.close_connection = True
+            return self.antwoord(400, {"fout": "De schijf is vol" if e.errno == 28 else "Hier mag niet worden geschreven" if e.errno == 13 else "Uploaden is niet gelukt"})
+        finally:
+            if deel:
+                try:
+                    os.remove(deel)
+                except OSError:
+                    pass
+
     def do_GET(self):
         if not self.lokaal():
             return self.antwoord(403, {"fout": "Alleen vanaf het thuisnetwerk"})
@@ -623,6 +881,20 @@ class Aanvraag(BaseHTTPRequestHandler):
                 return self.antwoord(200, {"schijven": schijvenoverzicht()})
             except Fout as f:
                 return self.antwoord(500, {"fout": str(f)})
+        if pad in ("/api/bestanden", "/api/prullenbak", "/api/download"):
+            if not self.gebruiker():
+                return self.antwoord(401, {"fout": "Niet ingelogd"})
+            q = urllib.parse.parse_qs(urllib.parse.urlsplit(self.path).query)
+            try:
+                if pad == "/api/bestanden":
+                    return self.antwoord(200, maplijst(q.get("pad", [""])[0]))
+                if pad == "/api/prullenbak":
+                    return self.antwoord(200, {"items": baklijst()})
+                return self.download(q.get("pad", [""])[0])
+            except Fout as f:
+                return self.antwoord(400, {"fout": str(f)})
+            except PermissionError:
+                return self.antwoord(400, {"fout": "Deze map mag niet worden gelezen"})
         if pad == "/api/shares":
             if not self.gebruiker():
                 return self.antwoord(401, {"fout": "Niet ingelogd"})
@@ -644,7 +916,7 @@ class Aanvraag(BaseHTTPRequestHandler):
         if self.path == "/api/uitloggen":
             sessies.pop(self.token(), None)
             return self.antwoord(200, {}, extra=[("Set-Cookie", "setos=; Path=/; Max-Age=0")])
-        if self.path.startswith(("/api/gebruikers/", "/api/shares/", "/api/schijven/")):
+        if self.path.startswith(("/api/gebruikers/", "/api/shares/", "/api/schijven/", "/api/bestanden/")):
             zelf = self.gebruiker()
             if not zelf:
                 return self.antwoord(401, {"fout": "Niet ingelogd"})
@@ -660,7 +932,7 @@ class Aanvraag(BaseHTTPRequestHandler):
             try:
                 with beheer_slot:
                     _, _, deel, actie = self.path.split("/", 3)
-                    {"shares": lambda: beheer_shares(actie, d), "schijven": lambda: beheer_schijven(actie, d, zelf)}.get(deel, lambda: beheer(actie, d, zelf))()
+                    {"shares": lambda: beheer_shares(actie, d), "schijven": lambda: beheer_schijven(actie, d, zelf), "bestanden": lambda: beheer_bestanden(actie, d, zelf)}.get(deel, lambda: beheer(actie, d, zelf))()
             except Fout as f:
                 return self.antwoord(400, {"fout": str(f)})
             except (OSError, subprocess.SubprocessError, ValueError, KeyError) as f:

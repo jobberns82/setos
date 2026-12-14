@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.5.0 (2026-12-14)
+- Bestanden: eenvoudige bestandsbeheerder in de stijl van Files. Schijven, shares en persoonlijke mappen bekijken, map maken, uploaden (ook slepen), downloaden, hernoemen en verwijderen.
+- Verwijderen gaat naar de prullenbak (per schijf, map .prullenbak). Terugzetten kan; definitief verwijderen vraagt je wachtwoord.
+
 ## 0.4.2 (2026-12-14)
 - Docker (docker.io en docker-cli uit Debian) komt mee met de installatie, klaar voor het onderdeel Apps.
 
