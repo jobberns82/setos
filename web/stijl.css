@@ -161,10 +161,8 @@ dialog input.ong,dialog textarea.ong{border-color:var(--bad)}
 .ct-kop{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:5px 12px 5px 14px;background:var(--hover);border-bottom:1px solid var(--line)}
 .ct-kopnaam{display:flex;align-items:baseline;gap:10px;min-width:0;flex-wrap:wrap} .ct-kopnaam .klein{font-size:.78rem}
 .pil{font-size:.7rem;font-weight:700;padding:1px 8px;border-radius:999px;background:var(--chip);color:var(--warn)}
-.ct{display:grid;grid-template-columns:14px minmax(0,150px) minmax(0,1fr) 130px 110px auto;align-items:center;gap:10px;padding:3px 12px 3px 14px;min-height:32px;border-top:1px solid var(--line)}
 .ct-kop+.ct{border-top:0} .ct:hover{background:var(--hover)} .ct.upd{background:color-mix(in srgb,var(--warn) 9%,transparent)}
 .ct-naam{font-weight:600;font-size:.9rem;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.ct-image,.ct-status,.ct-meet{font-size:.78rem;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis} .ct-status{font-size:.82rem} .ct-status.slecht{color:var(--bad)}
 .ct-ver{margin-left:8px;font-weight:600} .ct-ver.nieuw{color:var(--warn)}
 .ct-acties{display:flex;gap:2px;justify-content:flex-end;align-items:center;white-space:nowrap}
 .ib{width:28px;height:26px;padding:0;display:inline-grid;place-items:center;border:1px solid transparent;border-radius:7px;background:transparent;color:var(--muted);cursor:pointer;text-decoration:none;flex:none}
@@ -173,20 +171,60 @@ dialog input.ong,dialog textarea.ong{border-color:var(--bad)}
 .ct-barinfo{display:flex;align-items:baseline;gap:10px;flex-wrap:wrap;min-width:0} .ct-barinfo .klein{font-size:.8rem}
 .ct-alles{padding:5px 12px;font-size:.82rem;margin-right:6px}
 .termvak{height:55vh;background:#0f1b2e;border-radius:6px;padding:8px;overflow:hidden}
-@media(max-width:900px){.ct{grid-template-columns:14px minmax(0,1fr) auto;row-gap:0;padding:5px 10px}.ct-image{display:none}.ct-status,.ct-meet{grid-column:2;font-size:.76rem}.ct-meet{grid-row:3}.ct-acties{grid-column:3;grid-row:1 / span 3}.ct>.stip{grid-row:1 / span 3}}
 .ib{position:relative} .ib-n{position:absolute;top:-3px;right:-3px;min-width:15px;height:15px;border-radius:8px;background:var(--warn);color:#111;font-size:.65rem;font-weight:700;line-height:15px;text-align:center;padding:0 3px} .ib svg{width:17px;height:17px} .ib{color:color-mix(in srgb,var(--text) 62%,transparent)}
-.ib.klein-ib{width:22px;height:20px;vertical-align:middle} .ib.klein-ib svg{width:14px;height:14px}
 
-/* Dashboard: compacte bovenbalk en dienstentegels */
+/* Dashboard: compacte bovenbalk */
 .minibalk{display:grid;grid-template-columns:repeat(4,1fr);gap:22px;padding:12px 18px;margin-bottom:14px}
 .mini .regel{padding:0;margin-bottom:5px} .mini .regel b{font-size:1.05rem} .mini .balk{margin:0 0 4px} .mini .klein{font-size:.78rem}
-.dkaart{margin-bottom:14px;padding:12px 14px} .dkop{display:flex;align-items:center;justify-content:space-between;margin-bottom:8px}
-.dgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:8px}
-.dwrap{position:relative} .dienst{display:flex;align-items:center;gap:10px;padding:8px 34px 8px 8px;border:1px solid var(--line);border-radius:8px;color:var(--text);text-decoration:none;min-width:0}
-.dienst:hover{background:color-mix(in srgb,var(--text) 5%,transparent)}
-.dlogo{width:34px;height:34px;border-radius:7px;object-fit:contain;flex:none} .dlogo.letter{display:grid;place-items:center;background:color-mix(in srgb,var(--text) 9%,transparent);font-weight:700;color:var(--muted)}
-.dtekst{display:flex;flex-direction:column;min-width:0} .dtekst b{font-size:.92rem;white-space:nowrap;overflow:hidden;text-overflow:ellipsis} .dtekst small{color:var(--muted);font-size:.76rem;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.dwijzig{position:absolute;top:50%;right:4px;transform:translateY(-50%);opacity:0} .dwrap:hover .dwijzig,.dwijzig:focus{opacity:1}
-@media (hover:none){.dwijzig{opacity:.7}}
 @media (max-width:900px){.minibalk{grid-template-columns:repeat(2,1fr);gap:12px 18px}}
-.dienst{text-align:left;justify-content:flex-start} .dtekst{align-items:flex-start;text-align:left;flex:1} .dlogo.letter{width:34px;justify-content:center;align-items:center;text-align:center;display:flex}
+/* Compact (0.10.0): Bestanden */
+.fmkaart{padding:8px 12px 4px} .gereedschap{margin-bottom:0}
+.lijstkop,.fmitem{grid-template-columns:28px minmax(0,1fr) 80px 100px 28px;gap:10px}
+.lijstkop{padding:3px 8px 4px;margin-top:6px} .fmitems{padding-top:2px} .fmitem{padding:2px 8px;border-radius:6px;min-height:30px}
+.bico{width:28px;height:28px;border-radius:6px} .bico svg{width:20px;height:20px} .fmitem .gr,.fmitem .kol{font-size:.84rem}
+.fmvoet{margin-top:4px;padding:6px 8px 0} .leeg{padding:16px 8px}
+.wlijst{display:flex;flex-direction:column;margin-top:6px}
+.wrij{display:grid;grid-template-columns:28px minmax(0,1fr) 140px 170px;gap:10px;align-items:center;padding:3px 8px;min-height:34px;border:0;border-radius:6px;background:none;color:var(--text);font:inherit;text-align:left;cursor:pointer}
+.wrij:nth-child(even){background:var(--zebra)} .wrij:hover{background:var(--hover)} .wrij .bico{color:var(--accent)} .wrij .wie{display:flex;gap:8px;align-items:baseline;min-width:0} .wrij .balk{margin:0}
+.wrij .wtekst{text-align:right;white-space:nowrap}
+@media(max-width:760px){.lijstkop,.fmitem{grid-template-columns:28px minmax(0,1fr) 28px}.wrij{grid-template-columns:28px minmax(0,1fr) auto}.wrij .balk{display:none}}
+
+/* Compact (0.10.0): containers op één vloeiende regel */
+.ct{display:flex;align-items:center;gap:10px;padding:1px 8px 1px 14px;min-height:30px;border-top:1px solid var(--line)}
+.ct-naam{flex:none;max-width:200px} .ct-info{flex:1;min-width:0;font-size:.8rem;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis} .ct-info .slecht{color:var(--bad)}
+button.pil{border:0;font:inherit;font-size:.7rem;font-weight:700;cursor:pointer;flex:none}
+.ct-kop{padding:3px 8px 3px 14px}
+@media(max-width:900px){.ct{padding:1px 6px 1px 10px;gap:8px}.ct-naam{max-width:110px}}
+
+/* Compact (0.10.0): dashboard */
+.minibalk{padding:8px 14px;gap:18px;margin-bottom:10px} .mini .regel{margin-bottom:3px} .mini .klein{font-size:.74rem}
+.dash2{display:grid;grid-template-columns:2fr 1fr;gap:10px;align-items:start} .dash2 .kaart{padding:10px 14px} .dash2 h2{margin:0 0 4px;font-size:.74rem}
+.drij{display:grid;grid-template-columns:minmax(0,130px) minmax(0,1fr) 150px;gap:12px;align-items:center;padding:4px 0} .drij .balk{margin:0} .drij .klein{text-align:right;white-space:nowrap}
+.dash2 .regel{padding:4px 0}
+@media(max-width:900px){.dash2{grid-template-columns:1fr}.drij{grid-template-columns:minmax(0,90px) minmax(0,1fr) 130px}}
+.ct-naam{flex:0 0 150px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis} @media(max-width:900px){.ct-naam{flex-basis:96px}}
+
+/* Plat (0.10.0): geen kaders en randen om alles heen; hiërarchie met ruimte, tekst en een lichte tint */
+aside{border-right:0} aside .merk,.onder{border:0} header{border:0;background:none}
+.hoofd main .kaart,.hoofd main .ct-bar,.hoofd main .minibalk{background:none;border:0;border-radius:0;padding:0;margin:0 0 18px}
+.hoofd main .dash2 .kaart{padding:0} .hoofd main .dkaart{display:none}
+.hoofd main .regel,.hoofd main .persoon,.hoofd main .persoon.deel{border-top:0}
+.hoofd main .ct,.hoofd main .ct-kop,.hoofd main .lijstkop,.hoofd main .fmvoet{border:0}
+.hoofd main .ct-kop{background:none;padding:2px 8px 2px 14px} .hoofd main .ct-kop b{font-size:.95rem}
+.hoofd main .ctk{margin-bottom:14px} .hoofd main .ctk .ct{border-radius:6px}
+.hoofd main .fmitem:nth-child(even),.hoofd main .wrij:nth-child(even){background:none}
+.hoofd main .knopgroep,.hoofd main .knopgroep.maak{background:none;border:0;padding:0}
+.hoofd main .ct-bar{padding:0 8px 0 14px;margin-bottom:14px}
+.hoofd main .minibalk{margin-bottom:22px}
+.hoofd main h2{margin:0 0 6px}
+.dash2{gap:48px}
+
+/* Dunne lijntjes voor de hiërarchie */
+aside{border-right:1px solid var(--line)} aside .merk,header{border-bottom:1px solid var(--line)} .onder{border-top:1px solid var(--line)}
+.hoofd main .ctk{border-top:1px solid var(--line);padding-top:6px;margin-bottom:8px}
+.hoofd main .ct-bar{padding-bottom:12px;border-bottom:1px solid var(--line);margin-bottom:10px}
+.hoofd main .minibalk{padding-bottom:16px;border-bottom:1px solid var(--line)}
+.hoofd main .dash2{padding-top:2px} .hoofd main .regel{border-top:1px solid var(--line)} .hoofd main .regel:first-of-type{border:0}
+.hoofd main .lijstkop{border-bottom:1px solid var(--line)} .hoofd main .fmvoet{border-top:1px solid var(--line)}
+.hoofd main .persoon{border-top:1px solid var(--line)} .hoofd main .persoon:first-child{border-top:0}
+.hoofd main .wrij+.wrij{border-top:1px solid var(--line);border-radius:0}

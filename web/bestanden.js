@@ -16,6 +16,8 @@ const BIC = {
   home: BS('<path d="M9 11a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7zM3 20a6 6 0 0 1 12 0M16 5a3 3 0 0 1 0 6M17 14a5 5 0 0 1 4 6"/>'),
   appdata: BS('<path d="M12 3l8 4.5v9L12 21l-8-4.5v-9zM4 7.5l8 4.5 8-4.5M12 12v9"/>'),
   bak: BS('<path d="M3 6h18"/><path d="M8 6V4h8v2"/><path d="M19 6l-1 14H6L5 6"/><path d="M10 11v6M14 11v6"/>'),
+  terminal: BS('<path d="M4 5h16v14H4zM7 9l3 3-3 3M13 15h4"/>'),
+  omhoog: BS('<circle cx="12" cy="12" r="9"/><path d="M12 16V8M8.5 11.5 12 8l3.5 3.5"/>'),
   meer: '<svg viewBox="0 0 24 24" fill="currentColor"><circle cx="5" cy="12" r="1.8"/><circle cx="12" cy="12" r="1.8"/><circle cx="19" cy="12" r="1.8"/></svg>',
   terug: BS('<path d="M15 6l-6 6 6 6"/>'),
   vooruit: BS('<path d="M9 6l6 6-6 6"/>'),
@@ -49,13 +51,6 @@ function bicoon(it) {
   if (kleur) d.style.color = kleur;
   if (s === 'map') d.classList.add('blauw');
   return d;
-}
-function soortTekst(it) {
-  if (it.map) return 'Map';
-  const e = extVan(it.naam);
-  const s = soortVan(it.naam);
-  const woord = { foto: 'afbeelding', video: 'video', audio: 'audio', archief: 'archief' }[s] || (e === 'txt' ? 'tekstbestand' : 'bestand');
-  return e ? `${e.toUpperCase()}-${woord}` : 'Bestand';
 }
 const datumTekst = (ms) => (ms ? new Date(ms).toLocaleDateString('nl-NL', { day: '2-digit', month: '2-digit', year: 'numeric' }) : '');
 function ikoon(naam, titel, klik, extra) {
@@ -232,19 +227,18 @@ function meerKnop(regels) {
 
 function wortelWeergave(d) {
   fm.wortelNamen = Object.fromEntries(d.wortels.map((w) => [w.id, w.naam]));
-  const tegels = d.wortels.map((w) => {
-    const t = el('button', 'wtegel'); t.type = 'button';
-    const ic = el('div', 'bico'); ic.innerHTML = BIC[w.soort] || BIC.schijf;
-    t.append(el('div', 'wkop', ic, el('div', 'wie', el('b', '', w.naam), el('span', 'klein', { schijf: 'Schijf', shares: 'Netwerkshares', appdata: 'Gegevens van apps (systeemschijf)' }[w.soort] || 'Gebruikers'))),
-      balk(100 * (w.totaal - w.vrij) / (w.totaal || 1)), el('div', 'regel', el('span', 'klein', `${maat(w.vrij)} vrij`), el('span', 'klein', `van ${maat(w.totaal)}`)));
-    t.addEventListener('click', () => ga(w.id));
+  const rij = (ic, naam, onder, pct, tekst, klik) => {
+    const t = el('button', 'wrij'); t.type = 'button';
+    const i = el('div', 'bico'); i.innerHTML = ic;
+    const b = pct === null ? el('span') : balk(pct);
+    t.append(i, el('div', 'wie', el('b', '', naam), el('span', 'klein', onder)), b, el('span', 'klein wtekst', tekst));
+    t.addEventListener('click', klik);
     return t;
-  });
-  const bak = el('button', 'wtegel'); bak.type = 'button';
-  const bic = el('div', 'bico'); bic.innerHTML = BIC.bak;
-  bak.append(el('div', 'wkop', bic, el('div', 'wie', el('b', '', 'Prullenbak'), el('span', 'klein', d.bak ? `${d.bak} ${d.bak === 1 ? 'item' : 'items'}` : 'Leeg'))));
-  bak.addEventListener('click', () => ga('#bak'));
-  return [el('div', 'wtegels', ...tegels, bak),
+  };
+  const tegels = d.wortels.map((w) => rij(BIC[w.soort] || BIC.schijf, w.naam, { schijf: 'Schijf', shares: 'Netwerkshares', appdata: 'Gegevens van apps' }[w.soort] || 'Gebruikers',
+    100 * (w.totaal - w.vrij) / (w.totaal || 1), `${maat(w.vrij)} vrij van ${maat(w.totaal)}`, () => ga(w.id)));
+  const bak = rij(BIC.bak, 'Prullenbak', d.bak ? `${d.bak} ${d.bak === 1 ? 'item' : 'items'}` : 'Leeg', null, '', () => ga('#bak'));
+  return [el('div', 'wlijst', ...tegels, bak),
     d.wortels.some((w) => w.soort === 'schijf') ? '' : el('p', 'klein', 'Koppel een schijf aan bij Schijven om die hier te zien.')];
 }
 
@@ -253,7 +247,7 @@ function mapWeergave(d) {
   const rijen = items.map((it) => {
     const r = el('div', 'fmitem');
     r.append(bicoon(it), el('div', 'nm', el('span', 't', it.naam), el('span', 'm klein', it.map ? 'Map' : `${maat(it.grootte ?? 0)} · ${datumTekst(it.gewijzigd)}`)),
-      el('span', 'gr', it.map ? '' : maat(it.grootte ?? 0)), el('span', 'kol', soortTekst(it)), el('span', 'kol', datumTekst(it.gewijzigd)),
+      el('span', 'gr', it.map ? '' : maat(it.grootte ?? 0)), el('span', 'kol', datumTekst(it.gewijzigd)),
       meerKnop([...(it.map ? [] : [['Downloaden', 'download', () => downloaden(it)]]), ['Kopiëren', 'kopieer', () => zetKlembord(it, false)], ['Knippen', 'knip', () => zetKlembord(it, true)], ['Hernoemen', 'potlood', () => hernoem(it)], ['Verwijderen', 'bak', () => verwijder(it), true]]));
     r.addEventListener('click', () => (it.map ? ga(padVan(it.naam)) : r.querySelector('.meer').click()));
     return r;
@@ -261,7 +255,7 @@ function mapWeergave(d) {
   const mappen = d.items.filter((i) => i.map).length;
   const totaal = d.items.reduce((s, i) => s + (i.grootte || 0), 0);
   fm.telling = `${mappen} ${mappen === 1 ? 'map' : 'mappen'}, ${d.items.length - mappen} ${d.items.length - mappen === 1 ? 'bestand' : 'bestanden'} · ${maat(totaal)} · ${maat(d.vrij)} vrij`;
-  return [kolomKop([['Naam', 'naam'], ['Grootte', 'grootte', true], ['Soort'], ['Gewijzigd', 'gewijzigd']]),
+  return [kolomKop([['Naam', 'naam'], ['Grootte', 'grootte', true], ['Gewijzigd', 'gewijzigd']]),
     el('div', 'fmitems', ...(rijen.length ? rijen : [el('div', 'leeg klein', 'Deze map is leeg. Sleep bestanden hierheen om te uploaden.')]))];
 }
 
@@ -270,13 +264,14 @@ function bakWeergave(d) {
   const rijen = items.map((it) => {
     const r = el('div', 'fmitem');
     r.append(bicoon(it), el('div', 'nm', el('span', 't', it.naam), el('span', 'm klein', `${it.wortel} · ${new Date(it.verwijderd).toLocaleString('nl-NL')}`)),
-      el('span', 'gr', it.grootte != null ? maat(it.grootte) : ''), el('span', 'kol', it.wortel), el('span', 'kol', datumTekst(it.verwijderd)),
+      el('span', 'gr', it.grootte != null ? maat(it.grootte) : ''), el('span', 'kol', datumTekst(it.verwijderd)),
       meerKnop([['Terugzetten', 'herstel', () => terugzetten(it)], ['Definitief verwijderen', 'bak', () => definitief([it]), true]]));
+    r.title = `Van ${it.wortel}`;
     r.addEventListener('click', () => r.querySelector('.meer').click());
     return r;
   });
   fm.telling = `${items.length} ${items.length === 1 ? 'item' : 'items'} in de prullenbak`;
-  return [kolomKop([['Naam', 'naam'], ['Grootte', 'grootte', true], ['Schijf'], ['Verwijderd', 'verwijderd']]),
+  return [kolomKop([['Naam', 'naam'], ['Grootte', 'grootte', true], ['Verwijderd', 'verwijderd']]),
     el('div', 'fmitems', ...(rijen.length ? rijen : [el('div', 'leeg klein', 'De prullenbak is leeg.')]))];
 }
 

@@ -31,13 +31,7 @@ const dienstRegel = (naam, s) => regel(naam, s, s === 'actief' ? 'ok' : s === 'g
 function dashboard(d) {
   const sys = d.schijven.find((s) => s.pad === '/');
   const g = d.geheugen;
-  const schijven = el('div', 'kaart', el('h2', '', 'Schijven'), ...d.schijven.map((s) => {
-    const r = el('div', '', el('div', 'regel', el('span', '', s.naam), el('span', 'klein', `${maat(s.gebruikt)} van ${maat(s.totaal)}`)), balk(100 * s.gebruikt / s.totaal));
-    r.style.padding = '8px 0';
-    r.firstChild.style.padding = '0';
-    r.lastChild.style.marginTop = '6px';
-    return r;
-  }));
+  const schijven = el('div', 'kaart', el('h2', '', 'Schijven'), ...d.schijven.map((s) => el('div', 'drij', el('span', '', s.naam), balk(100 * s.gebruikt / s.totaal), el('span', 'klein', `${maat(s.gebruikt)} van ${maat(s.totaal)}`))));
   const up = d.updates === null ? 'onbekend' : d.updates === 0 ? 'bijgewerkt' : `${d.updates} beschikbaar`;
   const stat = el('div', 'kaart', el('h2', '', 'Status'), regel('Updates', up, d.updates ? 'warn' : 'ok'), dienstRegel('Samba', d.samba), dienstRegel('Docker', d.docker));
   const mini = (titel, waarde, onder, pct) => el('div', 'mini', el('div', 'regel', el('span', 'klein', titel), el('b', '', waarde)), balk(pct), el('div', 'klein', onder));
@@ -47,8 +41,7 @@ function dashboard(d) {
       mini('Geheugen', maat(g.gebruikt), `van ${maat(g.totaal)}`, 100 * g.gebruikt / g.totaal),
       mini('Temperatuur', d.temperatuur === null ? '–' : `${d.temperatuur} °C`, d.temperatuur === null ? 'geen sensor' : 'processor', d.temperatuur || 0),
       sys ? mini('Systeemschijf', maat(sys.gebruikt), `van ${maat(sys.totaal)}`, 100 * sys.gebruikt / sys.totaal) : ''),
-    window.dienstenKaart ? window.dienstenKaart() : '',
-    el('div', 'rij twee', schijven, stat),
+    el('div', 'dash2', schijven, stat),
   ];
 }
 

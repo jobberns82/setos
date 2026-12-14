@@ -218,33 +218,64 @@
   };
   const leeg = () => { const s = el('span', 'ib leeg'); s.setAttribute('aria-hidden', 'true'); return s; };   // houdt de pictogrammen onder elkaar
 
-  function containerRij(c) {
-    const draait = c.status === 'running';
+  const lopend = (c) => c.status === 'running';
+
+  // Bediening van een hele app: openen, starten of stoppen, plus de regels voor het menu
+  function appBesturing(naam, app, lijst) {
+    const api = window.appsAPI;
+    const meta = (api.data() || { apps: [] }).apps.find((x) => x.naam === naam) || {};
+    const fx = (belofte) => belofte.catch((e) => { api.melding[naam] = { fout: true, tekst: e.message }; teken(); });
+    const aan = lijst.some(lopend);
+    const poort = (meta.poorten || [])[0];
+    let open = null;
+    if (poort && aan) { open = el('a', 'ib'); open.href = `${location.protocol}//${location.hostname}:${poort}/`; open.target = '_blank'; open.rel = 'noopener'; open.title = 'Openen'; open.setAttribute('aria-label', 'Openen'); open.innerHTML = ICO.open; }
+    const startStop = aan ? ib('stop', 'App stoppen', () => fx(api.stuurApp('stop', { naam }))) : ib('start', 'App starten', () => fx(api.stuurApp('start', { naam })), 'groen');
+    const regels = [
+      ['App herstarten', 'vernieuw', () => fx(api.stuurApp('herstart', { naam }))],
+      ['Bijwerken', 'omhoog', () => taak('bijwerk', naam)],
+      ['Compose bewerken', 'potlood', () => window.bewerkApp(naam)],
+      ...(app.terug ? [['Vorige versie terugzetten', 'terug', () => terugzetten(naam)]] : []),
+      [app.auto ? 'Niet meer automatisch bijwerken' : 'Automatisch bijwerken', 'download', () => probeer(stuur('auto', { app: naam, aan: !app.auto }))]];
+    const verwijder = ['App verwijderen', 'bak', () => api.verwijder({ naam, data: meta.data || '' }), true];
+    const klus = werk[naam] || api.bezig[naam];
+    if (klus) startStop.disabled = true;
+    return { open, startStop, regels, verwijder, klus, fout: api.melding[naam] };
+  }
+  const updatePil = (naam) => { const p = el('button', 'pil', 'Update'); p.type = 'button'; p.title = 'Nu bijwerken'; p.addEventListener('click', () => taak('bijwerk', naam)); return p; };
+
+  // Eén regel per container. Bij een app met één container is die regel ook de regel van de app.
+  function containerRij(c, app) {
+    const draait = lopend(c);
     const bezig = wacht.has(c.id);
     const u = c.update || {};
     const metUpdate = u.status === 'update';
-    const naam = el('div', 'ct-naam', c.dienst && c.app ? c.dienst : c.naam); naam.title = c.naam;
+    const bes = app ? appBesturing(app.naam, app, [c]) : null;
+    const klus = bes && bes.klus;
+    const naam = el('div', 'ct-naam', app ? app.naam : c.dienst && c.app ? c.dienst : c.naam); naam.title = c.naam;
     const ver = versieTekst(c);
-    const image = el('div', 'ct-image', kortImage(c.image), ...(ver ? [el('span', metUpdate ? 'ct-ver nieuw' : 'ct-ver', ver)] : [])); image.title = c.image;
-    const status = el('div', `ct-status${c.gezond === 'unhealthy' ? ' slecht' : ''}`, bezig ? 'Bezig…' : statusTekst(c));
-    const meet = el('div', 'ct-meet', draait && c.cpu !== null && c.cpu !== undefined ? `${c.cpu.toLocaleString('nl-NL', { maximumFractionDigits: 1 })}% · ${c.mem ? maat(c.mem) : '–'}` : '');
-    const poort = c.poorten.length ? `poort ${c.poorten.join(', ')}` : '';
-    if (poort) meet.title = poort;
-    const meer = ib('meer', 'Meer', () => keuzemenu(meer, [
+    const st = klus ? klus.regel : bes && bes.fout ? bes.fout.tekst : bezig ? 'Bezig…' : statusTekst(c);
+    const meet = draait && c.cpu !== null && c.cpu !== undefined ? ` · ${c.cpu.toLocaleString('nl-NL', { maximumFractionDigits: 1 })}% · ${c.mem ? maat(c.mem) : '–'}` : '';
+    const img = el('span', '', kortImage(c.image));
+    const info = el('div', 'ct-info', img, ...(ver ? [' ', el('span', metUpdate ? 'ct-ver nieuw' : 'ct-ver', ver)] : []),
+      el('span', c.gezond === 'unhealthy' || (bes && bes.fout && !klus) ? 'slecht' : '', ` · ${st}${meet}`));
+    info.title = [c.image, c.poorten.length ? `poort ${c.poorten.join(', ')}` : ''].filter(Boolean).join(' · ');
+    const logKnop = ib('logs', 'Logs', () => logs(c));
+    const term = ib('terminal', 'Terminal', () => terminal(c));
+    const startStop = bes ? bes.startStop : draait ? ib('stop', 'Stoppen', () => probeer(stuur('stop', { id: c.id }), c.id)) : ib('start', 'Starten', () => probeer(stuur('start', { id: c.id }), c.id), 'groen');
+    if (bezig) startStop.disabled = true;
+    // de drie belangrijkste pictogrammen in de regel, de rest onder ⋯
+    const vast = (bes ? [bes.open, startStop, logKnop, term] : [startStop, logKnop, term]).filter(Boolean).slice(0, 3);
+    const menuRegels = [
+      ...(vast.includes(term) || !draait ? [] : [['Terminal', 'terminal', () => terminal(c)]]),
+      ...(bes ? bes.regels : [['Herstarten', 'vernieuw', () => probeer(stuur('restart', { id: c.id }), c.id)]]),
       ...(metUpdate ? [['Deze update overslaan', 'vooruit', () => probeer(stuur('overslaan', { naam: c.naam, aan: true }))]] : []),
       ...(u.status === 'overgeslagen' ? [['Update niet meer overslaan', 'terug', () => probeer(stuur('overslaan', { naam: c.naam, aan: false }))]] : []),
       [c.heal ? 'Niet meer herstarten bij ongezond' : 'Herstarten als ongezond', 'vernieuw', () => probeer(stuur('heal', { naam: c.naam, aan: !c.heal }))],
-      ['Verwijderen', 'bak', () => verwijderContainer(c), true]]));
-    const startStop = draait ? ib('stop', 'Stoppen', () => probeer(stuur('stop', { id: c.id }), c.id)) : ib('start', 'Starten', () => probeer(stuur('start', { id: c.id }), c.id), 'groen');
-    const herstart = ib('herstart', 'Herstarten', () => probeer(stuur('restart', { id: c.id }), c.id));
-    const term = ib('terminal', 'Terminal', () => terminal(c));
-    const logKnop = ib('logs', 'Logs', () => logs(c));
-    if (bezig) [startStop, herstart, term, meer].forEach((b) => { b.disabled = true; });
+      bes ? bes.verwijder : ['Verwijderen', 'bak', () => verwijderContainer(c), true]];
+    const meer = ib('meer', 'Meer', () => keuzemenu(meer, menuRegels));
+    if (bezig || klus) meer.disabled = true;
     if (!draait) term.disabled = true;
-    let nieuw = leeg();
-    if (metUpdate && u.bron) { nieuw = ib('code', 'Wat is er nieuw?', null); const a = el('a', 'ib'); a.href = u.bron; a.target = '_blank'; a.rel = 'noopener noreferrer'; a.title = 'Wat is er nieuw?'; a.setAttribute('aria-label', 'Wat is er nieuw?'); a.innerHTML = ICO.code; nieuw = a; }
-    const rij = el('div', `ct${metUpdate ? ' upd' : ''}`, stip(c), naam, image, status, meet, el('div', 'ct-acties', nieuw, startStop, herstart, logKnop, term, meer));
-    rij.knoppen = { herstart, term, logKnop };
+    const rij = el('div', `ct${metUpdate || (app && app.update) ? ' upd' : ''}`, stip(c), naam, info, ...(app && app.update && !klus ? [updatePil(app.naam)] : []), el('div', 'ct-acties', ...vast, meer));
     return rij;
   }
   function verwijderContainer(c) {
@@ -253,45 +284,20 @@
   }
 
   function groep(naam, lijst, app) {
-    const draait = lijst.filter((c) => c.status === 'running').length;
-    const api = window.appsAPI;
-    const klus = app && (werk[naam] || api.bezig[naam]);
-    const fout = app && api.melding[naam];
-    const heeftUpdate = app && app.update;
-    const info = klus ? klus.regel : fout ? fout.tekst : `${lijst.length === 1 ? '1 container' : `${lijst.length} containers`}${draait < lijst.length ? `, ${draait} actief` : ''}${app && app.auto ? ' · automatisch bijwerken' : ''}`;
-    const links = el('div', 'ct-kopnaam', el('b', '', app ? naam : 'Overige containers'), el('span', `klein${fout && !klus ? ' waarschuw' : ''}`, app ? info : `${info} · niet gemaakt in SetOS`),
-      ...(heeftUpdate && !klus ? [el('span', 'pil', 'Update')] : []));
-    const acties = el('div', 'ct-acties');
+    if (app && lijst.length === 1) return el('div', 'kaart ctk', containerRij(lijst[0], app));
+    const draait = lijst.filter(lopend).length;
+    let links; const acties = el('div', 'ct-acties');
     if (app) {
-      const meta = (api.data() || { apps: [] }).apps.find((x) => x.naam === naam) || {};
-      const fx = (belofte) => belofte.catch((e) => { api.melding[naam] = { fout: true, tekst: e.message }; teken(); });
-      const aan = lijst.some((c) => c.status === 'running');
-      const poort = (meta.poorten || [])[0];
-      let open = leeg();
-      if (poort && aan) { open = el('a', 'ib'); open.href = `${location.protocol}//${location.hostname}:${poort}/`; open.target = '_blank'; open.rel = 'noopener'; open.title = 'Openen'; open.setAttribute('aria-label', 'Openen'); open.innerHTML = ICO.open; }
-      const startStop = aan ? ib('stop', 'App stoppen', () => fx(api.stuurApp('stop', { naam }))) : ib('start', 'App starten', () => fx(api.stuurApp('start', { naam })), 'groen');
-      const bijw = ib('update', 'Bijwerken', () => taak('bijwerk', naam), heeftUpdate ? 'waarsch' : '');
-      const bew = ib('bewerk', 'Compose bewerken', () => window.bewerkApp(naam));
-      const meer = ib('meer', 'Meer', () => keuzemenu(meer, [
-        ['App herstarten', 'vernieuw', () => fx(api.stuurApp('herstart', { naam }))],
-        [app.auto ? 'Niet meer automatisch bijwerken' : 'Automatisch bijwerken', 'download', () => probeer(stuur('auto', { app: naam, aan: !app.auto }))],
-        ['Logboek van de app', 'doc', () => logs({ id: lijst[0] && lijst[0].id, naam })],
-        ['App verwijderen', 'bak', () => api.verwijder({ naam, data: meta.data || '' }), true]]));
-      const terug = app.terug ? ib('terug', 'Vorige versie terugzetten', () => terugzetten(naam)) : leeg();
-      if (klus) [startStop, bijw, bew, meer, terug].forEach((x) => { x.disabled = true; });
-      acties.append(terug, open, startStop, bijw, bew, meer);
+      const bes = appBesturing(naam, app, lijst);
+      const info = bes.klus ? bes.klus.regel : bes.fout ? bes.fout.tekst : `${lijst.length} containers${draait < lijst.length ? `, ${draait} actief` : ''}${app.auto ? ' · automatisch bijwerken' : ''}`;
+      links = el('div', 'ct-kopnaam', el('b', '', naam), el('span', `klein${bes.fout && !bes.klus ? ' waarschuw' : ''}`, info), ...(app.update && !bes.klus ? [updatePil(naam)] : []));
+      const meer = ib('meer', 'Meer', () => keuzemenu(meer, [...bes.regels, ['Logboek van de app', 'doc', () => logs({ id: lijst[0] && lijst[0].id, naam })], bes.verwijder]));
+      if (bes.klus) meer.disabled = true;
+      acties.append(...[bes.open, bes.startStop, meer].filter(Boolean));
+    } else {
+      links = el('div', 'ct-kopnaam', el('b', '', 'Overige containers'), el('span', 'klein', `${lijst.length === 1 ? '1 container' : `${lijst.length} containers`} · niet gemaakt in SetOS`));
     }
-    if (app && lijst.length === 1) {   // één container: de app en de container op één regel
-      const rij = containerRij(lijst[0]);
-      const k = rij.knoppen; const [terug, open, startStop, bijw, bew, meer] = acties.children;
-      rij.querySelector('.ct-naam').textContent = naam;
-      if (heeftUpdate) rij.classList.add('upd');
-      if (klus || fout) { const st = rij.querySelector('.ct-status'); st.textContent = klus ? klus.regel : fout.tekst; st.classList.toggle('slecht', !klus); }
-      if (klus) k.herstart.disabled = k.term.disabled = true;
-      rij.lastChild.replaceChildren(terug, open, startStop, k.herstart, k.logKnop, k.term, bijw, bew, meer);
-      return el('div', 'kaart ctk', rij);
-    }
-    return el('div', 'kaart ctk', el('div', 'ct-kop', links, acties), ...lijst.map(containerRij));
+    return el('div', 'kaart ctk', el('div', 'ct-kop', links, acties), ...lijst.map((c) => containerRij(c)));
   }
   function terugzetten(naam) {
     venster(`${naam}: vorige versie terugzetten`, [el('p', 'klein', 'De app gaat terug naar de images van vóór de laatste update. Gegevens in de appdata blijven zoals ze zijn.')],
@@ -321,23 +327,25 @@
     const status = data.controle.bezig ? 'bezig met controleren…' : !data.controle.laatste ? 'nog niet gecontroleerd'
       : `gecontroleerd ${tijd(data.controle.laatste)} · ${aantalUpdate ? `${aantalUpdate} ${aantalUpdate === 1 ? 'update' : 'updates'}` : 'alles actueel'}`;
     const buiten = alle.filter((c) => c.update && c.update.status === 'update' && !c.app).length;
-    const controle = ib('herstart', 'Nu controleren op updates', () => probeer(stuur('controleer', {})).then(() => setTimeout(haalContainers, 2500)));
-    controle.disabled = data.controle.bezig;
     const alles = ib('update', `Alles bijwerken (${metUpdate.length})`, () => metUpdate.forEach((a) => taak('bijwerk', a.naam)), 'waarsch');
     alles.append(el('span', 'ib-n', String(metUpdate.length))); alles.hidden = !metUpdate.length;
+    const barMeer = ib('meer', 'Meer', () => keuzemenu(barMeer, [
+      ['Nu controleren op updates', 'vernieuw', () => { if (!data.controle.bezig) probeer(stuur('controleer', {})).then(() => setTimeout(haalContainers, 2500)); }],
+      ['Opruimen', 'bak', opruimen],
+      ['Instellingen voor updates', 'potlood', instellingen],
+      ['Schijf voor de appdata kiezen', 'schijf', api.kiesAppdata]]));
     const nieuw = ib('plus', 'App installeren', api.installeer);
     nieuw.disabled = !ad.appdata_ok;
     const vol = ad.appdata_ok && ad.totaal && (ad.vrij < ad.totaal * 0.1 || ad.vrij < 5e9);
     const appdata = el('span', `klein${ad.appdata_ok && !vol ? '' : ' waarschuw'}`, !ad.appdata ? 'Kies eerst een schijf voor de appdata'
       : !ad.appdata_ok ? `De schijf van ${ad.appdata} is niet aangekoppeld`
         : `Appdata: ${ad.appdata}${ad.appdata === ad.systeem ? ' (systeemschijf)' : ''} · ${maat(ad.vrij)} vrij${vol ? ' (bijna vol)' : ''}`);
-    appdata.append(' ', Object.assign(ib('schijf', 'Schijf voor de appdata kiezen', api.kiesAppdata), { className: 'ib klein-ib' }));
     const bar = el('div', 'kaart los ct-bar',
       el('div', 'ct-barinfo', el('b', '', 'Containers'), el('span', 'klein', `${alle.length} · ${status}`), appdata,
         ...(fouten.length && !data.controle.bezig ? [el('span', 'klein waarschuw', `${fouten.length} niet gecontroleerd: ${fouten[0].update.notitie}`)] : []),
         ...(bericht ? [el('span', 'klein waarschuw', bericht)] : []),
         ...(buiten ? [el('span', 'klein', `${buiten} niet in SetOS gemaakt (niet bij te werken)`)] : [])),
-      el('div', 'ct-acties', alles, nieuw, controle, ib('bak', 'Opruimen', opruimen), ib('tandwiel', 'Instellingen voor updates', instellingen)));
+      el('div', 'ct-acties', alles, nieuw, barMeer));
     const groepen = data.apps.map((a) => groep(a.naam, alle.filter((c) => c.app === a.naam), a));
     const overig = alle.filter((c) => !c.app);
     if (overig.length) groepen.push(groep('overig', overig, null));
