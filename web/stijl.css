@@ -293,3 +293,27 @@ aside{border-right:1px solid var(--line)} aside .merk,header{border-bottom:1px s
   .hoofd main .ct .ct-acties .ib{width:30px;height:28px}
 }
 @media(min-width:820px){.hoofd main .ct-kop .ct-acties{display:flex;justify-content:flex-end;width:auto}}
+
+/* 0.11.7: schijven compact: één lijst met dunne regels */
+.hoofd main .sd{border-top:1px solid var(--line)} .hoofd main .sd:first-child{border-top:0}
+.hoofd main .sd .persoon.kop,.hoofd main .sd .persoon.deel{grid-template-columns:22px minmax(0,1fr) 92px minmax(0,auto) 16px;gap:10px;padding:5px 14px;min-height:38px;border:0}
+.hoofd main .sd .persoon.deel{border-top:1px solid var(--line);background:var(--hover)}
+.hoofd main .sd .avatar{width:22px;height:22px;background:none} .hoofd main .sd .avatar svg{width:17px;height:17px}
+.hoofd main .sd .wie{display:flex;flex-direction:row;align-items:baseline;gap:10px;min-width:0;white-space:nowrap}
+.hoofd main .sd .wie b{flex:none;font-size:14px} .hoofd main .sd .wie .klein{font-size:.8rem;overflow:hidden;text-overflow:ellipsis}
+.hoofd main .sd .persoon.deel .wie b{font-weight:600}
+.hoofd main .sd .persoon.deel .wie .balk{flex:none;width:110px;margin:0;align-self:center}
+.hoofd main .sd .rol{padding:1px 8px;font-size:.72rem}
+.hoofd main .sd .acties{display:flex;gap:6px;justify-content:flex-end} .hoofd main .sd .acties .knop{padding:3px 10px;font-size:.8rem}
+.hoofd main .sd .acties .klein.slot{white-space:nowrap}
+@media(max-width:900px){.hoofd main .sd .persoon.kop,.hoofd main .sd .persoon.deel{grid-template-columns:22px minmax(0,1fr) auto 16px}.hoofd main .sd .wie{flex-wrap:wrap;white-space:normal;gap:2px 10px}.hoofd main .sd .acties{grid-column:2/-1}}
+.hoofd main .balkje{margin-bottom:8px} .hoofd main .balkje .knop{padding:3px 10px;font-size:.8rem}
+
+/* 0.11.8: schijfdetails in een venster; rijen even hoog als de containerrijen */
+.hoofd main .sd .persoon.kop{min-height:36px;padding:4px 14px}
+dialog.sp{width:min(680px,94vw);display:flex;flex-direction:column;gap:10px} dialog.sp[open]{display:flex}
+.splijst{display:flex;flex-direction:column;border:1px solid var(--line);border-radius:8px;overflow:hidden}
+.sprij{display:grid;grid-template-columns:minmax(0,1fr) auto auto;gap:10px;align-items:center;padding:6px 12px;border-top:1px solid var(--line);min-height:36px} .sprij:first-child{border-top:0}
+.sprij .wie{flex-direction:row;flex-wrap:wrap;align-items:baseline;gap:2px 10px;overflow-wrap:normal} .sprij .wie .balk{width:110px;margin:0;align-self:center}
+.sprij .acties{display:flex;gap:6px} .sprij .acties .knop{padding:3px 10px;font-size:.8rem}
+dialog.sp .knoppen{display:flex;justify-content:flex-end;align-items:center;gap:8px}

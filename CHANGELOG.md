@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.11.8 (2026-12-14)
+- Schijven: de details (partities, aankoppelen, ontkoppelen, formatteren) staan in een venster per schijf in plaats van uitklappen. De rijen zijn even hoog als de containerrijen.
+
+## 0.11.7 (2026-12-14)
+- Schijven: compact. Alle schijven in één lijst met dunne regels, de naam en de gegevens op één regel, de partities eronder als dunne rijen.
+
 ## 0.11.6 (2026-12-14)
 - App installeren: een leeg formulier toont niets in het rood. Hints verschijnen pas na Controleren of Installeren en zijn oranje; rood is alleen voor wat echt mislukt is. Geen dubbele foutregel meer.
 

@@ -214,38 +214,43 @@ function wis(d) {
   } }, true);
 }
 
+// Details van één schijf in een venster: de partities met hun bestandssysteem, aankoppelpunt en gebruik.
+function schijfPopup(d) {
+  const dlg = el('dialog', 'sp');
+  const delen = d.delen.map((x) => {
+    const info = [x.fstype || 'geen bestandssysteem', maat(x.grootte), x.koppel || 'niet aangekoppeld'].join(' · ');
+    const zij = (fn) => (e) => { dlg.close(); fn(d, x); };
+    return el('div', 'sprij',
+      el('div', 'wie', el('b', '', deelNaam(x)), el('span', 'klein', info), ...(x.koppel && x.totaal ? [balk(100 * x.gebruikt / x.totaal), el('span', 'klein', `${maat(x.gebruikt)} van ${maat(x.totaal)}`)] : [])),
+      el('span', x.koppel ? 'rol beheerder' : 'rol', x.koppel ? 'Aangekoppeld' : x.fstype ? 'Los' : 'Leeg'),
+      el('div', 'acties',
+        x.kan_koppelen ? knop('Aankoppelen', 'knop licht', zij(koppel)) : '',
+        x.kan_ontkoppelen ? knop('Ontkoppelen', 'knop licht', zij(ontkoppel)) : ''));
+  });
+  dlg.append(el('h2', '', d.model || 'Schijf'),
+    el('p', 'klein', [d.pad, maat(d.grootte), d.verbinding, d.soort].filter(Boolean).join(' · ')),
+    el('div', 'splijst', ...(delen.length ? delen : [el('div', 'klein sprij', 'Geen partities of bestandssysteem')])),
+    el('div', 'knoppen', ...(d.slot ? [el('span', 'klein', d.slot)] : [knop('Formatteren', 'knop licht', () => { dlg.close(); wis(d); })]), knop('Sluiten', 'knop', () => dlg.close())));
+  dlg.addEventListener('close', () => dlg.remove());
+  document.body.append(dlg); dlg.showModal();
+}
 function schijvenPagina() {
   if (!schijfdata) return [el('div', 'kaart', el('div', 'klein', 'Laden…'))];
   if (schijfdata.fout) return [el('div', 'kaart', el('div', 'klein', schijfdata.fout))];
   const kaarten = schijfdata.schijven.map((d) => {
     const soort = [d.verbinding, d.verwisselbaar ? 'verwisselbaar' : ''].filter(Boolean).join(' · ');
     const aantal = d.delen.length;
-    const wissel = () => { open.has(d.naam) ? open.delete(d.naam) : open.add(d.naam); teken(); };
     const kop = el('div', 'persoon kop',
       schijfIcoon(),
       el('div', 'wie', el('b', '', d.model || 'Schijf'), el('span', 'klein', [d.pad, maat(d.grootte), soort, `${aantal} ${aantal === 1 ? 'deel' : 'delen'}`].filter(Boolean).join(' · '))),
       el('span', d.soort === 'Data' ? 'rol' : 'rol beheerder', d.soort),
-      el('div', 'acties', d.slot ? el('span', 'klein slot', d.slot) : knop('Formatteren', 'knop licht rood', (e) => { e.stopPropagation(); wis(d); })),
-      knop('›', 'pijl', (e) => { e.stopPropagation(); wissel(); }));
-    const aan = open.has(d.naam);
-    const pijl = kop.querySelector('.pijl');
-    pijl.setAttribute('aria-expanded', aan); pijl.setAttribute('aria-label', `${aan ? 'Inklappen' : 'Uitklappen'}: ${d.model || d.pad}`);
-    kop.addEventListener('click', wissel);
-    kop.classList.toggle('open', aan);
-    const delen = d.delen.map((x) => {
-      const info = [x.fstype || 'geen bestandssysteem', maat(x.grootte), x.koppel || 'niet aangekoppeld'].join(' · ');
-      const wie = el('div', 'wie', el('b', '', deelNaam(x)), el('span', 'klein', info));
-      if (x.koppel && x.totaal) wie.append(balk(100 * x.gebruikt / x.totaal), el('span', 'klein', `${maat(x.gebruikt)} van ${maat(x.totaal)} gebruikt`));
-      return el('div', 'persoon deel', el('div'), wie,
-        el('span', x.koppel ? 'rol beheerder' : 'rol', x.koppel ? 'Aangekoppeld' : x.fstype ? 'Los' : 'Leeg'),
-        el('div', 'acties',
-          x.kan_koppelen ? knop('Aankoppelen', 'knop licht', () => koppel(d, x)) : '',
-          x.kan_ontkoppelen ? knop('Ontkoppelen', 'knop licht', () => ontkoppel(d, x)) : ''), el('span'));
-    });
-    if (!aan) return el('div', 'kaart schijf', kop);
-    return el('div', 'kaart schijf', kop, ...(delen.length ? delen : [el('div', 'persoon deel', el('div'), el('span', 'klein', 'Geen partities of bestandssysteem'))]));
+      el('div', 'acties', d.slot ? el('span', 'klein slot', d.slot) : knop('Formatteren', 'knop licht', (e) => { e.stopPropagation(); wis(d); })),
+      knop('›', 'pijl', (e) => { e.stopPropagation(); schijfPopup(d); }));
+    kop.querySelector('.pijl').setAttribute('aria-label', `Details van ${d.model || d.pad}`);
+    kop.addEventListener('click', () => schijfPopup(d));
+    return el('div', 'sd', kop);
   });
-  return [el('div', 'balkje', el('span', 'klein', `${kaarten.length} ${kaarten.length === 1 ? 'schijf' : 'schijven'}`), knop('Vernieuwen', 'knop licht', haalSchijven)), ...kaarten];
+  return [el('div', 'balkje', el('span', 'klein', `${kaarten.length} ${kaarten.length === 1 ? 'schijf' : 'schijven'}`), knop('Vernieuwen', 'knop licht', haalSchijven)), el('div', 'kaart ctlijst', ...kaarten)];
 }
 async function haalSchijven() {
   const r = await fetch('/api/schijven');
