@@ -176,3 +176,17 @@ dialog input.ong,dialog textarea.ong{border-color:var(--bad)}
 @media(max-width:900px){.ct{grid-template-columns:14px minmax(0,1fr) auto;row-gap:0;padding:5px 10px}.ct-image{display:none}.ct-status,.ct-meet{grid-column:2;font-size:.76rem}.ct-meet{grid-row:3}.ct-acties{grid-column:3;grid-row:1 / span 3}.ct>.stip{grid-row:1 / span 3}}
 .ib{position:relative} .ib-n{position:absolute;top:-3px;right:-3px;min-width:15px;height:15px;border-radius:8px;background:var(--warn);color:#111;font-size:.65rem;font-weight:700;line-height:15px;text-align:center;padding:0 3px} .ib svg{width:17px;height:17px} .ib{color:color-mix(in srgb,var(--text) 62%,transparent)}
 .ib.klein-ib{width:22px;height:20px;vertical-align:middle} .ib.klein-ib svg{width:14px;height:14px}
+
+/* Dashboard: compacte bovenbalk en dienstentegels */
+.minibalk{display:grid;grid-template-columns:repeat(4,1fr);gap:22px;padding:12px 18px;margin-bottom:14px}
+.mini .regel{padding:0;margin-bottom:5px} .mini .regel b{font-size:1.05rem} .mini .balk{margin:0 0 4px} .mini .klein{font-size:.78rem}
+.dkaart{margin-bottom:14px;padding:12px 14px} .dkop{display:flex;align-items:center;justify-content:space-between;margin-bottom:8px}
+.dgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:8px}
+.dwrap{position:relative} .dienst{display:flex;align-items:center;gap:10px;padding:8px 34px 8px 8px;border:1px solid var(--line);border-radius:8px;color:var(--text);text-decoration:none;min-width:0}
+.dienst:hover{background:color-mix(in srgb,var(--text) 5%,transparent)}
+.dlogo{width:34px;height:34px;border-radius:7px;object-fit:contain;flex:none} .dlogo.letter{display:grid;place-items:center;background:color-mix(in srgb,var(--text) 9%,transparent);font-weight:700;color:var(--muted)}
+.dtekst{display:flex;flex-direction:column;min-width:0} .dtekst b{font-size:.92rem;white-space:nowrap;overflow:hidden;text-overflow:ellipsis} .dtekst small{color:var(--muted);font-size:.76rem;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.dwijzig{position:absolute;top:50%;right:4px;transform:translateY(-50%);opacity:0} .dwrap:hover .dwijzig,.dwijzig:focus{opacity:1}
+@media (hover:none){.dwijzig{opacity:.7}}
+@media (max-width:900px){.minibalk{grid-template-columns:repeat(2,1fr);gap:12px 18px}}
+.dienst{text-align:left;justify-content:flex-start} .dtekst{align-items:flex-start;text-align:left;flex:1} .dlogo.letter{width:34px;justify-content:center;align-items:center;text-align:center;display:flex}

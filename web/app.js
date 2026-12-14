@@ -40,12 +40,14 @@ function dashboard(d) {
   }));
   const up = d.updates === null ? 'onbekend' : d.updates === 0 ? 'bijgewerkt' : `${d.updates} beschikbaar`;
   const stat = el('div', 'kaart', el('h2', '', 'Status'), regel('Updates', up, d.updates ? 'warn' : 'ok'), dienstRegel('Samba', d.samba), dienstRegel('Docker', d.docker));
+  const mini = (titel, waarde, onder, pct) => el('div', 'mini', el('div', 'regel', el('span', 'klein', titel), el('b', '', waarde)), balk(pct), el('div', 'klein', onder));
   return [
-    el('div', 'rij vier',
-      tegel('Processor', `${d.cpu}%`, `${d.kernen} kernen`, d.cpu),
-      tegel('Geheugen', maat(g.gebruikt), `van ${maat(g.totaal)}`, 100 * g.gebruikt / g.totaal),
-      tegel('Temperatuur', d.temperatuur === null ? '–' : `${d.temperatuur} °C`, d.temperatuur === null ? 'geen sensor' : 'processor', d.temperatuur || 0),
-      sys ? tegel('Systeemschijf', maat(sys.gebruikt), `van ${maat(sys.totaal)}`, 100 * sys.gebruikt / sys.totaal) : ''),
+    el('div', 'kaart minibalk',
+      mini('Processor', `${d.cpu}%`, `${d.kernen} kernen`, d.cpu),
+      mini('Geheugen', maat(g.gebruikt), `van ${maat(g.totaal)}`, 100 * g.gebruikt / g.totaal),
+      mini('Temperatuur', d.temperatuur === null ? '–' : `${d.temperatuur} °C`, d.temperatuur === null ? 'geen sensor' : 'processor', d.temperatuur || 0),
+      sys ? mini('Systeemschijf', maat(sys.gebruikt), `van ${maat(sys.totaal)}`, 100 * sys.gebruikt / sys.totaal) : ''),
+    window.dienstenKaart ? window.dienstenKaart() : '',
     el('div', 'rij twee', schijven, stat),
   ];
 }

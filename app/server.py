@@ -1,6 +1,6 @@
 #!/usr/bin/python3
 """SetOS: beheerpaneel voor Debian. Alleen de standaardbibliotheek en python3-pam."""
-import grp, hashlib, tempfile, urllib.parse, ipaddress, json, os, pwd, re, secrets, shutil, socket, subprocess, threading, time
+import base64, grp, hashlib, tempfile, urllib.parse, ipaddress, json, os, pwd, re, secrets, shutil, socket, subprocess, threading, time
 from http import cookies
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import PAM   # uit het Debian-pakket python3-pam
@@ -1272,7 +1272,90 @@ BESTANDEN = {"/": ("index.html", "text/html"), "/login": ("login.html", "text/ht
              "/stijl.css": ("stijl.css", "text/css"), "/app.js": ("app.js", "text/javascript"),
              "/thema.js": ("thema.js", "text/javascript"), "/login.js": ("login.js", "text/javascript"),
              "/icon.svg": ("icon.svg", "image/svg+xml"), "/bestanden.js": ("bestanden.js", "text/javascript"), "/apps.js": ("apps.js", "text/javascript"), "/compose.js": ("compose.js", "text/javascript"),
-             "/containers.js": ("containers.js", "text/javascript"), "/xterm.js": ("xterm.js", "text/javascript"), "/xterm.css": ("xterm.css", "text/css")}
+             "/containers.js": ("containers.js", "text/javascript"), "/diensten.js": ("diensten.js", "text/javascript"), "/xterm.js": ("xterm.js", "text/javascript"), "/xterm.css": ("xterm.css", "text/css")}
+
+# Diensten op het dashboard: naam, url en een zelf geüpload logo
+DIENSTEN_DB = "/var/lib/setos/diensten.json"
+LOGO_MAP = "/var/lib/setos/logos"
+LOGO_MAX = 300000
+LOGO_TYPE = {"png": "image/png", "jpg": "image/jpeg", "webp": "image/webp", "gif": "image/gif", "svg": "image/svg+xml"}
+
+def diensten_lees():
+    try:
+        with open(DIENSTEN_DB) as f:
+            d = json.load(f)
+        return d if isinstance(d, list) else []
+    except (OSError, ValueError):
+        return []
+
+def logo_soort(b):
+    if b[:8] == b"\x89PNG\r\n\x1a\n": return "png"
+    if b[:3] == b"\xff\xd8\xff": return "jpg"
+    if b[:4] == b"RIFF" and b[8:12] == b"WEBP": return "webp"
+    if b[:4] == b"GIF8": return "gif"
+    k = b.lstrip()[:5]
+    if k == b"<?xml" or k[:4] == b"<svg": return "svg"
+    raise Fout("Dat logo kan ik niet lezen. Gebruik png, jpg, webp, gif of svg")
+
+def logo_weg(dienst):
+    if dienst["logo"]:
+        try: os.remove(os.path.join(LOGO_MAP, os.path.basename(dienst["logo"])))
+        except OSError: pass
+        dienst["logo"] = ""
+
+def beheer_diensten(actie, d):
+    lijst = diensten_lees()
+    if actie in ("nieuw", "wijzig"):
+        naam = str(d.get("naam", "")).strip()
+        url = str(d.get("url", "")).strip()
+        if not 1 <= len(naam) <= 40:
+            raise Fout("Geef een naam van 1 tot 40 tekens")
+        if len(url) > 300 or not re.match(r"^https?://[^\s<>\"']+$", url):
+            raise Fout("De url moet beginnen met http:// of https://")
+        if actie == "nieuw":
+            if len(lijst) >= 100:
+                raise Fout("Er kunnen maximaal 100 diensten staan")
+            dienst = {"id": secrets.token_hex(6), "naam": naam, "url": url, "logo": ""}
+            lijst.append(dienst)
+        else:
+            dienst = next((x for x in lijst if x["id"] == d.get("id")), None)
+            if not dienst:
+                raise Fout("Die dienst bestaat niet meer")
+            dienst.update(naam=naam, url=url)
+        logo = d.get("logo")
+        b = None
+        if logo:
+            try:
+                b = base64.b64decode(str(logo), validate=True)
+            except ValueError:
+                raise Fout("Dat logo kan ik niet lezen")
+            if not 0 < len(b) <= LOGO_MAX:
+                raise Fout("Het logo is te groot (maximaal 300 kB)")
+            soort = logo_soort(b)
+        if b or d.get("logo_weg"):
+            logo_weg(dienst)
+        if b:
+            os.makedirs(LOGO_MAP, mode=0o755, exist_ok=True)
+            dienst["logo"] = f"{dienst['id']}-{secrets.token_hex(3)}.{soort}"
+            with open(os.path.join(LOGO_MAP, dienst["logo"]), "wb") as f:
+                f.write(b)
+    elif actie == "verwijder":
+        dienst = next((x for x in lijst if x["id"] == d.get("id")), None)
+        if not dienst:
+            raise Fout("Die dienst bestaat niet meer")
+        logo_weg(dienst)
+        lijst.remove(dienst)
+    elif actie == "volgorde":
+        ids = d.get("ids")
+        if not isinstance(ids, list):
+            raise Fout("Ongeldige aanvraag")
+        lijst.sort(key=lambda x: ids.index(x["id"]) if x["id"] in ids else 999)
+    else:
+        raise Fout("Onbekende actie")
+    os.makedirs(os.path.dirname(DIENSTEN_DB), exist_ok=True)
+    schrijf(DIENSTEN_DB, json.dumps(lijst))
+    return {"diensten": lijst}
+
 
 class Aanvraag(BaseHTTPRequestHandler):
     server_version, sys_version, timeout = "SetOS", "", 30
@@ -1396,6 +1479,23 @@ class Aanvraag(BaseHTTPRequestHandler):
             if not naam:
                 return self.antwoord(401, {"fout": "Niet ingelogd"})
             return self.antwoord(200, {**status(), "gebruiker": naam, "versie": versie()})
+        if pad == "/api/diensten":
+            if not self.gebruiker():
+                return self.antwoord(401, {"fout": "Niet ingelogd"})
+            return self.antwoord(200, {"diensten": diensten_lees()})
+        if pad == "/api/logo":
+            if not self.gebruiker():
+                return self.antwoord(401, {"fout": "Niet ingelogd"})
+            i = urllib.parse.parse_qs(urllib.parse.urlsplit(self.path).query).get("id", [""])[0]
+            dienst = next((x for x in diensten_lees() if x["id"] == i and x["logo"]), None)
+            if not dienst:
+                return self.antwoord(404, {"fout": "Geen logo"})
+            try:
+                with open(os.path.join(LOGO_MAP, os.path.basename(dienst["logo"])), "rb") as f:
+                    b = f.read()
+            except OSError:
+                return self.antwoord(404, {"fout": "Geen logo"})
+            return self.antwoord(200, b, LOGO_TYPE.get(dienst["logo"].rsplit(".", 1)[-1], "application/octet-stream"))
         if pad == "/api/gebruikers":
             naam = self.gebruiker()
             if not naam:
@@ -1513,6 +1613,24 @@ class Aanvraag(BaseHTTPRequestHandler):
             except (OSError, subprocess.SubprocessError) as f:
                 print("Fout bij", self.path, repr(f), flush=True)
                 return self.antwoord(500, {"fout": "Er ging iets mis op de server. Kijk in het logboek: journalctl -u setos"})
+        if self.path.startswith("/api/diensten/"):
+            if not self.gebruiker():
+                return self.antwoord(401, {"fout": "Niet ingelogd"})
+            try:
+                lengte = int(self.headers.get("Content-Length", 0))
+                if not 0 < lengte <= 450000 or "application/json" not in self.headers.get("Content-Type", ""):
+                    raise ValueError
+                d = json.loads(self.rfile.read(lengte))
+                if not isinstance(d, dict):
+                    raise ValueError
+                with beheer_slot:
+                    return self.antwoord(200, beheer_diensten(self.path.rsplit("/", 1)[1], d))
+            except ValueError:
+                return self.antwoord(400, {"fout": "Ongeldige aanvraag"})
+            except Fout as f:
+                return self.antwoord(400, {"fout": str(f)})
+            except OSError:
+                return self.antwoord(500, {"fout": "Opslaan is niet gelukt"})
         if self.path.startswith("/api/containers/"):
             zelf = self.gebruiker()
             if not zelf:

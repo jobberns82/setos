@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.9.2 (2026-12-14)
+- Dashboard: de bovenkant is compacter (vier kleine metingen in één balk).
+- Dashboard: nieuw blok Diensten met een tegel per dienst, met een zelf geüpload logo (png, jpg, webp, gif of svg, maximaal 300 kB) en de url. Klik op een tegel om de dienst te openen, met het potlood wijzig je naam, url of logo of haal je de tegel weg. De gegevens staan in /var/lib/setos/diensten.json en /var/lib/setos/logos.
+
 ## 0.9.1 (2026-12-14)
 - Apps en Containers zijn samengevoegd tot één tabblad, Containers. Elke app is een kop met pictogrammen om te openen, starten of stoppen, bij te werken, het compose-bestand te bewerken en meer (herstarten, automatisch bijwerken, logboek, verwijderen). De containers van de app staan eronder. Bovenaan staan de appdata-schijf en de pictogrammen voor App installeren, controleren, opruimen en instellingen. De oude link naar Apps gaat naar Containers.
 - Containers: de lijst is veel compacter. Elke container is één dunne regel met pictogrammen (starten of stoppen, herstarten, logs, terminal, meer) zoals in Dock, in plaats van tekstknoppen. De app-kop en de balk bovenaan hebben ook pictogrammen, en het aantal beschikbare updates staat als getal op het updatepictogram. Er passen nu ruim twintig containers op een scherm zonder veel scrollen.
