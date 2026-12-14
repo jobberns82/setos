@@ -154,7 +154,7 @@ function shares() {
       el('div', 'avatar', sh.naam[0].toUpperCase()),
       el('div', 'wie', el('b', '', sh.naam), el('span', 'klein', `\\\\${location.hostname}\\${sh.naam} · ${wie || 'niemand heeft toegang'}`)),
       el('span', wie ? 'rol beheerder' : 'rol', wie ? 'Gedeeld' : 'Dicht'),
-      el('div', 'acties twee', knop('Toegang', 'knop licht', () => rechtenVenster(sh)), knop('Niet meer delen', 'knop licht rood', () => stopShare(sh))));
+      el('div', 'acties twee', knop('Toegang', 'knop licht', () => rechtenVenster(sh)), knop('Stoppen', 'knop licht rood', () => stopShare(sh))));
   });
   return [el('div', 'balkje', el('span', 'klein', `${rijen.length} ${rijen.length === 1 ? 'share' : 'shares'}`), knop('Nieuwe share', 'knop', nieuweShare)),
     el('div', 'kaart', ...(rijen.length ? rijen : [el('div', 'klein', 'Nog geen shares')])),
