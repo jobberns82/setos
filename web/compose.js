@@ -163,12 +163,15 @@
       }
       return f;
     }
-    function status() {
+    // Hints verschijnen pas nadat je op Controleren of Installeren hebt gedrukt; een leeg formulier is geen fout. Hints zijn oranje, rood is alleen voor wat echt mislukt is.
+    let getoond = false;
+    function status(toon) {
+      if (toon) getoond = true;
       const f = controleer();
       for (const v of kleur) v.classList.remove('ong');
-      kleur = f.map((x) => x.veld);
-      f.forEach((x) => { x.veld.classList.add('ong'); x.veld.title = x.tekst; });
-      meldingen.replaceChildren(...f.slice(0, 4).map((x) => el('p', 'klein waarschuw', x.tekst)));
+      kleur = getoond ? f.map((x) => x.veld) : [];
+      if (getoond) f.forEach((x) => { x.veld.classList.add('ong'); x.veld.title = x.tekst; });
+      meldingen.replaceChildren(...(getoond ? f.slice(0, 4).map((x) => el('p', 'klein cf-let', x.tekst)) : []));
       return f;
     }
 
@@ -319,7 +322,7 @@
       return v;
     }
     const controleKnop = knop('Controleren', 'knop licht', async () => {
-      const f = status();
+      const f = status(true);
       if (f.length) return;
       controleKnop.disabled = true;
       try { await servercheck(); } catch (e) { uitslag.replaceChildren(el('p', 'klein waarschuw', e.message)); }
@@ -337,10 +340,11 @@
     o.maak(o.titel, [hoofd], {
       tekst: o.tekst,
       doe: async () => {
-        const f = status();
-        if (f.length) throw new Error(f[0].tekst);
+        const f = status(true);
+        const stil = (t) => Object.assign(new Error(t), { stil: true });   // de melding staat al in het venster; geen tweede rode regel
+        if (f.length) throw stil(f[0].tekst);
         const v = await servercheck();
-        if (v.fouten.length) throw new Error(v.fouten[0]);
+        if (v.fouten.length) throw stil(v.fouten[0]);
         return o.doe(naam, huidigYaml());
       },
     }, false, true);

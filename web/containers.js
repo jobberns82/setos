@@ -268,7 +268,7 @@
     const term = ib('terminal', 'Terminal', () => terminal(c));
     const startStop = bes ? bes.startStop : draait ? ib('stop', 'Stoppen', () => probeer(stuur('stop', { id: c.id }), c.id)) : ib('start', 'Starten', () => probeer(stuur('start', { id: c.id }), c.id), 'groen');
     if (bezig) startStop.disabled = true;
-    // zes vaste plekken zoals in Dock: herstarten, start/stop, openen, logs, terminal, meer; een lege plek houdt alles onder elkaar
+    // vijf vaste plekken: herstarten, start/stop, logs, terminal, meer; een lege plek houdt alles onder elkaar
     const herstart = ib('herstart', 'Herstarten', () => probeer(stuur('restart', { id: c.id }), c.id));
     if (bezig || klus || !draait) herstart.disabled = true;
     const menuRegels = [
@@ -279,7 +279,7 @@
       bes ? bes.verwijder : ['Verwijderen', 'bak', () => verwijderContainer(c), true]];
     const meer = ib('meer', 'Meer', () => keuzemenu(meer, menuRegels));
     if (bezig || klus) meer.disabled = true;
-    const rij = el('div', `ct${metUpdate || (app && app.update) ? ' upd' : ''}`, stip(c), naam, info, kort, op, gz, nm, el('div', 'ct-acties', herstart, startStop, (bes && bes.open) || leeg(), logKnop, draait ? term : leeg(), meer));
+    const rij = el('div', `ct${metUpdate || (app && app.update) ? ' upd' : ''}`, stip(c), naam, info, kort, op, gz, nm, el('div', 'ct-acties', herstart, startStop, logKnop, draait ? term : leeg(), meer));
     return rij;
   }
   function verwijderContainer(c) {

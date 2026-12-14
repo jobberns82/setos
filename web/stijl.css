@@ -131,7 +131,7 @@ dialog.breed[open]{padding:20px 24px}
 .cf-kop{display:flex;flex-direction:column;gap:1px}
 .cf-rij{display:grid;gap:8px;align-items:center}
 .cf-rij .knop{padding:7px 10px;font-size:.85rem;white-space:nowrap}
-dialog input.ong,dialog textarea.ong{border-color:var(--bad)}
+dialog input.ong,dialog textarea.ong{border-color:var(--warn)}
 .cf-meld{display:flex;flex-direction:column;gap:4px} .cf-meld:empty{display:none} .cf-let{color:var(--warn)}
 .cf-controle{display:flex}
 .cf-pad{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;margin:10px 0;overflow-wrap:anywhere}
@@ -288,8 +288,8 @@ aside{border-right:1px solid var(--line)} aside .merk,header{border-bottom:1px s
 .hoofd main .ct-info{font-size:11.5px}
 .hoofd main .ct-kol{font-size:12.5px}
 @media(min-width:820px){
-  .hoofd main .ct{grid-template-columns:12px 220px minmax(0,1fr) 108px 84px 110px 180px;gap:12px}
-  .hoofd main .ct .ct-acties{display:grid;grid-template-columns:repeat(6,30px);gap:0;justify-content:end}
+  .hoofd main .ct{grid-template-columns:12px 220px minmax(0,1fr) 108px 84px 110px 150px;gap:12px}
+  .hoofd main .ct .ct-acties{display:grid;grid-template-columns:repeat(5,30px);gap:0;justify-content:end}
   .hoofd main .ct .ct-acties .ib{width:30px;height:28px}
 }
 @media(min-width:820px){.hoofd main .ct-kop .ct-acties{display:flex;justify-content:flex-end;width:auto}}

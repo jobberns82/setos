@@ -71,7 +71,7 @@ function venster(titel, inhoud, actie, gevaar) {
       const data = Object.fromEntries([...f.querySelectorAll('input, select, textarea')].map((i) => [i.name, i.type === 'checkbox' ? i.checked : i.value]));
       await actie.doe(data);
       d.close(); await ({ '#shares': haalShares, '#schijven': haalSchijven, '#bestanden': haalMap, '#containers': haalContainers }[location.hash] || haalGebruikers)();
-    } catch (er) { fout.textContent = er.message; }
+    } catch (er) { if (!er.stil) fout.textContent = er.message; }
     ok.disabled = false; ok.textContent = tekst;
   });
   d.append(f); d.addEventListener('close', () => d.remove());

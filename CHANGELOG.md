@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.11.6 (2026-12-14)
+- App installeren: een leeg formulier toont niets in het rood. Hints verschijnen pas na Controleren of Installeren en zijn oranje; rood is alleen voor wat echt mislukt is. Geen dubbele foutregel meer.
+
+## 0.11.5 (2026-12-14)
+- Containers: het pictogram Openen staat niet meer in de rij (komt later terug in een andere vorm).
+
 ## 0.11.4 (2026-12-14)
 - Containers: rijen 1:1 zoals Dock. Kolommen op vaste plekken, zes vaste plekken voor de knoppen (herstarten, start of stop, openen, logs, terminal, meer) met lege plekken zodat alles onder elkaar staat, lettergroottes van Dock, en een stack met alleen een klein label Stack.
 
