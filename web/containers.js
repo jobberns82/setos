@@ -341,10 +341,11 @@
       : !ad.appdata_ok ? `De schijf van ${ad.appdata} is niet aangekoppeld`
         : `Appdata: ${ad.appdata}${ad.appdata === ad.systeem ? ' (systeemschijf)' : ''} · ${maat(ad.vrij)} vrij${vol ? ' (bijna vol)' : ''}`);
     const bar = el('div', 'ct-bar',
-      el('div', 'ct-barinfo', el('span', 'klein', `${alle.length} · ${status}`), appdata,
-        ...(fouten.length && !data.controle.bezig ? [el('span', 'klein waarschuw', `${fouten.length} niet gecontroleerd: ${fouten[0].update.notitie}`)] : []),
-        ...(bericht ? [el('span', 'klein waarschuw', bericht)] : []),
-        ...(buiten ? [el('span', 'klein', `${buiten} niet in SetOS gemaakt (niet bij te werken)`)] : [])),
+      el('div', 'ct-barinfo', el('b', '', `${alle.length} ${alle.length === 1 ? 'container' : 'containers'}`),
+        el('div', 'ct-barregel', el('span', 'klein', status.charAt(0).toUpperCase() + status.slice(1)), appdata,
+          ...(fouten.length && !data.controle.bezig ? [el('span', 'klein waarschuw', `${fouten.length} niet gecontroleerd: ${fouten[0].update.notitie}`)] : []),
+          ...(bericht ? [el('span', 'klein waarschuw', bericht)] : []),
+          ...(buiten ? [el('span', 'klein', `${buiten} niet in SetOS gemaakt (niet bij te werken)`)] : []))),
       el('div', 'ct-acties', alles, nieuw, barMeer));
     // Alles op naam gesorteerd in één lijst, zoals in Dock: een stack (meerdere containers) staat op zijn plek tussen de losse containers.
     const eenheden = [];
@@ -356,7 +357,7 @@
     alle.filter((c) => !c.app).forEach((c) => eenheden.push([c.naam, el('div', 'ctk', containerRij(c, null))]));
     eenheden.sort((x, y) => x[0].localeCompare(y[0], 'nl'));
     const groepen = eenheden.map((e) => e[1]);
-    return [el('div', 'kaart ctlijst', bar, ...(groepen.length ? groepen : [el('div', 'klein ctleeg', ad.appdata_ok ? 'Nog geen apps of containers. Kies + en plak een compose-bestand.' : 'Kies eerst een schijf voor de appdata, daarna kun je apps installeren.')])), geschiedenis()].filter(Boolean);
+    return [bar, el('div', 'kaart ctlijst', ...(groepen.length ? groepen : [el('div', 'klein ctleeg', ad.appdata_ok ? 'Nog geen apps of containers. Kies + en plak een compose-bestand.' : 'Kies eerst een schijf voor de appdata, daarna kun je apps installeren.')])), geschiedenis()].filter(Boolean);
   }
 
   setInterval(() => { if (location.hash === '#containers' && !document.hidden && !document.querySelector('dialog[open]')) haalContainers(); }, 4000);

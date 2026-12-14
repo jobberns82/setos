@@ -1,5 +1,18 @@
 # Changelog
 
+## 0.12.4 (2026-12-14)
+- Containers: de bovenbalk staat los boven de tabel; de tabel heeft zijn eigen rand.
+
+## 0.12.3 (2026-12-14)
+- Containers: de bovenregel heeft een hiërarchie (aantal vet, details eronder) en de knoppen Alles bijwerken, App installeren en meer staan met ruimte ertussen.
+
+## 0.12.2 (2026-12-14)
+- Containers: de image staat naast de naam, alles op één regel en verticaal gecentreerd. De rijen blijven 55 px.
+- Zijbalk: de naam setOS linksboven is groter en staat zonder beeldmerk. Het inlogscherm blijft zoals het was.
+
+## 0.12.1 (2026-12-14)
+- Alle pagina's gelijk: rijen van 55 px bij Bestanden, Containers, Schijven, Gebruikers en Shares, naam 15 px vet, gegevens 13,6 px, labels 10 px.
+
 ## 0.12.0 (2026-12-14)
 - Containers en Schijven hebben dezelfde stijl en maten als Bestanden: rijen van 55 px, naam 15 px vet met de gegevens eronder, dunne lijn tussen de rijen en witruimte rond de lijst. De inhoud van de regels is gelijk gebleven.
 

@@ -345,3 +345,33 @@ dialog.sp .knoppen{display:flex;justify-content:flex-end;align-items:center;gap:
 .hoofd main .ct-wie{gap:8px} .hoofd main .ct-wie .ct-naam,.hoofd main .ct-wie .ct-info{line-height:normal}
 .hoofd main .sd .wie{gap:8px} .hoofd main .sd .wie b,.hoofd main .sd .wie .klein{line-height:normal}
 .hoofd main .ct,.hoofd main .sd .persoon.kop{min-height:0}
+
+/* 0.12.1: alle pagina's gelijk: rij 55 px, naam 15 px vet, gegevens 13,6 px, label 10 px */
+.hoofd main .ct,.hoofd main .sd .persoon.kop,.hoofd main .persoon{min-height:55px;padding-top:3px;padding-bottom:3px}
+.hoofd main .persoon:not(.kop){padding-left:8px;padding-right:8px}
+.hoofd main .persoon .wie{gap:8px}
+.hoofd main .persoon .wie b{font-size:15px;font-weight:700;line-height:normal}
+.hoofd main .persoon .wie .klein{font-size:13.6px;line-height:normal}
+.hoofd main .rol,.hoofd main .ct-hl{font-size:10px;font-weight:500;padding:0 7px;height:15px;display:inline-flex;align-items:center;line-height:1}
+.hoofd main .mini .klein{font-size:13.6px}
+
+/* 0.12.2: containers: naam en image naast elkaar, alles verticaal gecentreerd, rijen blijven 55 px */
+.hoofd main .ct{align-items:center}
+.hoofd main .ct-wie{display:contents}
+.hoofd main .ct-wie .ct-naam,.hoofd main .ct-wie .ct-info{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0;line-height:normal}
+@media(min-width:820px){.hoofd main .ct{grid-template-columns:14px 200px minmax(0,1fr) 108px 84px 118px 150px}}
+@media(max-width:819px){.hoofd main .ct-wie .ct-naam{flex:0 0 110px}.hoofd main .ct-wie .ct-info{flex:1}}
+
+aside .merk span{font-size:1.55rem;line-height:1.1} aside .merk small{margin-top:2px}
+
+/* 0.12.3: bovenregel van Containers met hiërarchie: aantal vet, details eronder; knoppen met ruimte ertussen */
+.hoofd main .ct-bar{padding:6px 8px 10px}
+.hoofd main .ct-barinfo{flex-direction:column;align-items:flex-start;gap:2px}
+.hoofd main .ct-barinfo b{font-size:15px;font-weight:700}
+.hoofd main .ct-barregel{display:flex;flex-wrap:wrap;gap:2px 14px;align-items:baseline}
+.hoofd main .ct-barregel .klein{font-size:13.6px}
+.hoofd main .ct-bar .ct-acties{gap:14px}
+
+/* 0.12.4: de bovenbalk staat los boven de tabel met containers */
+.hoofd main .ct-bar{padding:0 2px 12px;margin:0;border-bottom:0}
+.hoofd main .ct-bar+.ctlijst{padding-top:4px}
