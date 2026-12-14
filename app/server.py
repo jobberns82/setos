@@ -1,6 +1,6 @@
 #!/usr/bin/python3
 """SetOS: beheerpaneel voor Debian. Alleen de standaardbibliotheek en python3-pam."""
-import grp, hashlib, tempfile, urllib.parse, ipaddress, json, os, pwd, re, secrets, shutil, socket, subprocess, threading, time
+import grp, hashlib, tempfile, urllib.parse, urllib.request, ipaddress, json, os, pwd, re, secrets, shutil, socket, subprocess, threading, time
 from http import cookies
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import PAM   # uit het Debian-pakket python3-pam
@@ -1272,7 +1272,91 @@ BESTANDEN = {"/": ("index.html", "text/html"), "/login": ("login.html", "text/ht
              "/stijl.css": ("stijl.css", "text/css"), "/app.js": ("app.js", "text/javascript"),
              "/thema.js": ("thema.js", "text/javascript"), "/login.js": ("login.js", "text/javascript"),
              "/icon.svg": ("icon.svg", "image/svg+xml"), "/bestanden.js": ("bestanden.js", "text/javascript"), "/apps.js": ("apps.js", "text/javascript"), "/compose.js": ("compose.js", "text/javascript"),
-             "/containers.js": ("containers.js", "text/javascript"), "/xterm.js": ("xterm.js", "text/javascript"), "/xterm.css": ("xterm.css", "text/css")}
+             "/containers.js": ("containers.js", "text/javascript"), "/xterm.js": ("xterm.js", "text/javascript"), "/xterm.css": ("xterm.css", "text/css"), "/updates.js": ("updates.js", "text/javascript")}
+
+# SetOS zelf bijwerken: nieuwste release op GitHub (een .deb met controlesom), na je wachtwoord
+UPDATE_BRON = os.environ.get("SETOS_UPDATE_BRON", "https://api.github.com/repos/jobberns82/setos")
+UPDATE_DOWNLOAD = "https://github.com/jobberns82/setos/releases/download/"
+UPDATE_MAP = "/var/lib/setos/update"
+upd = {"om": 0, "info": None}
+
+def versie_getal(v):
+    return tuple(int(x) for x in re.findall(r"\d+", v)[:3])
+
+def update_zoek(vers=False):
+    if not vers and upd["info"] and time.time() - upd["om"] < 600:
+        return upd["info"]
+    aanvraag = urllib.request.Request(UPDATE_BRON + "/releases/latest", headers={"Accept": "application/vnd.github+json", "User-Agent": "setos"})
+    try:
+        with urllib.request.urlopen(aanvraag, timeout=15) as r:
+            d = json.load(r)
+    except (OSError, ValueError):
+        raise Fout("GitHub is niet bereikbaar")
+    nieuw = str(d.get("tag_name", "")).lstrip("v")
+    if not re.fullmatch(r"\d+\.\d+\.\d+", nieuw):
+        raise Fout("De nieuwste release heeft geen geldig versienummer")
+    naam = f"setos_{nieuw}_all.deb"
+    bestanden = {a.get("name"): a.get("browser_download_url") for a in d.get("assets", []) if isinstance(a, dict)}
+    upd.update(om=time.time(), info={"nieuwste": nieuw, "notities": str(d.get("body") or "")[:4000], "deb": bestanden.get(naam), "som": bestanden.get(naam + ".sha256")})
+    return upd["info"]
+
+def update_status(vers=False):
+    huidig = versie()
+    try:
+        i = update_zoek(vers)
+    except Fout as f:
+        return {"huidig": huidig, "fout": str(f)}
+    return {"huidig": huidig, "nieuwste": i["nieuwste"], "beschikbaar": versie_getal(i["nieuwste"]) > versie_getal(huidig), "notities": i["notities"]}
+
+def update_haal(url, doel, maximum):
+    aanvraag = urllib.request.Request(url, headers={"User-Agent": "setos"})
+    totaal = 0
+    with urllib.request.urlopen(aanvraag, timeout=60) as r, open(doel, "wb") as f:
+        while True:
+            stuk = r.read(65536)
+            if not stuk:
+                return
+            totaal += len(stuk)
+            if totaal > maximum:
+                raise Fout("Het bestand is te groot")
+            f.write(stuk)
+
+def update_installeer(zelf, d):
+    if not controleer(zelf, str(d.get("wachtwoord", ""))):
+        time.sleep(1)
+        raise Fout("Het wachtwoord klopt niet")
+    i = update_zoek(True)
+    nieuw = i["nieuwste"]
+    if versie_getal(nieuw) <= versie_getal(versie()):
+        raise Fout("SetOS is al bijgewerkt")
+    if not i["deb"] or not i["som"]:
+        raise Fout("Die release heeft geen pakket of controlesom")
+    if UPDATE_BRON.startswith("https://api.github.com/") and not (i["deb"].startswith(UPDATE_DOWNLOAD) and i["som"].startswith(UPDATE_DOWNLOAD)):
+        raise Fout("Het pakket komt niet van de officiële plek")
+    os.makedirs(UPDATE_MAP, mode=0o700, exist_ok=True)
+    deb = os.path.join(UPDATE_MAP, f"setos_{nieuw}_all.deb")
+    som = deb + ".sha256"
+    try:
+        update_haal(i["deb"], deb, 60 * 1024 * 1024)
+        update_haal(i["som"], som, 1024)
+    except OSError:
+        raise Fout("Downloaden is niet gelukt")
+    verwacht = (open(som).read().split() or [""])[0].lower()
+    with open(deb, "rb") as f:
+        echt = hashlib.sha256(f.read()).hexdigest()
+    if verwacht != echt:
+        os.remove(deb)
+        raise Fout("De controlesom klopt niet, er is niets geïnstalleerd")
+    veld = subprocess.run(["dpkg-deb", "--field", deb, "Package", "Version"], capture_output=True, text=True, timeout=30)
+    if veld.returncode or veld.stdout.split() != ["Package:", "setos", "Version:", nieuw]:
+        raise Fout("Het pakket is niet wat verwacht werd")
+    if not shutil.which("systemd-run"):
+        raise Fout("systemd-run ontbreekt")
+    # los van deze dienst, want dpkg herstart SetOS
+    subprocess.run(["systemd-run", "--unit", "setos-update", "--collect", "--no-block", "dpkg", "-i", deb], check=True, capture_output=True, timeout=30)
+    print("SetOS bijwerken naar", nieuw, "door", zelf, flush=True)
+    return {"nieuw": nieuw}
+
 
 class Aanvraag(BaseHTTPRequestHandler):
     server_version, sys_version, timeout = "SetOS", "", 30
@@ -1396,6 +1480,10 @@ class Aanvraag(BaseHTTPRequestHandler):
             if not naam:
                 return self.antwoord(401, {"fout": "Niet ingelogd"})
             return self.antwoord(200, {**status(), "gebruiker": naam, "versie": versie()})
+        if pad == "/api/updates/setos":
+            if not self.gebruiker():
+                return self.antwoord(401, {"fout": "Niet ingelogd"})
+            return self.antwoord(200, update_status())
         if pad == "/api/gebruikers":
             naam = self.gebruiker()
             if not naam:
@@ -1506,6 +1594,26 @@ class Aanvraag(BaseHTTPRequestHandler):
                 with beheer_slot:
                     tid = beheer_apps(self.path.rsplit("/", 1)[1], d, zelf)
                 return self.antwoord(200, tid if isinstance(tid, dict) else {"taak": tid})
+            except ValueError:
+                return self.antwoord(400, {"fout": "Ongeldige aanvraag"})
+            except Fout as f:
+                return self.antwoord(400, {"fout": str(f)})
+            except (OSError, subprocess.SubprocessError) as f:
+                print("Fout bij", self.path, repr(f), flush=True)
+                return self.antwoord(500, {"fout": "Er ging iets mis op de server. Kijk in het logboek: journalctl -u setos"})
+        if self.path in ("/api/updates/controleer", "/api/updates/installeer"):
+            zelf = self.gebruiker()
+            if not zelf:
+                return self.antwoord(401, {"fout": "Niet ingelogd"})
+            try:
+                lengte = int(self.headers.get("Content-Length", 0))
+                if not 0 < lengte <= 4096 or "application/json" not in self.headers.get("Content-Type", ""):
+                    raise ValueError
+                d = json.loads(self.rfile.read(lengte))
+                if not isinstance(d, dict):
+                    raise ValueError
+                with beheer_slot:
+                    return self.antwoord(200, update_status(True) if self.path.endswith("controleer") else update_installeer(zelf, d))
             except ValueError:
                 return self.antwoord(400, {"fout": "Ongeldige aanvraag"})
             except Fout as f:

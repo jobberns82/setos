@@ -1,6 +1,6 @@
 # SetOS
 
-Visueel beheerpaneel voor een server met Debian 13 of Ubuntu 24.04 (of nieuwer). Versie 0.10.3: inloggen, dashboard, gebruikers, netwerkshares (ook van bestaande mappen), schijven, bestanden en containers (apps met Docker Compose en een formulier om ze samen te stellen, overzicht per app, logs, terminal, updates met terugzetten en opruimen).
+Visueel beheerpaneel voor een server met Debian 13 of Ubuntu 24.04 (of nieuwer). Versie 0.11.0: inloggen, dashboard, gebruikers, netwerkshares (ook van bestaande mappen), schijven, bestanden en containers (apps met Docker Compose en een formulier om ze samen te stellen, overzicht per app, logs, terminal, updates met terugzetten en opruimen).
 
 ## Installeren
 ```
@@ -20,3 +20,6 @@ Een eigen apt-bron (bijwerken met `apt upgrade`) volgt later.
 
 ## Let op
 Alleen voor het thuisnetwerk. Er is nog geen HTTPS. Niet via internet of een proxy openstellen.
+
+## Bijwerken
+Op de pagina Updates kun je setOS zelf bijwerken vanaf de nieuwste release op GitHub.

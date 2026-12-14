@@ -1,0 +1,28 @@
+# Bouwt het .deb-pakket en zet het als release op GitHub (SetOS haalt het daar zelf op).
+name: release
+on:
+  push:
+    branches: [main]
+    paths: [VERSIE]
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Pakket bouwen
+        run: |
+          V=$(cat VERSIE)
+          ./bouw.sh
+          sha256sum "setos_${V}_all.deb" > "setos_${V}_all.deb.sha256"
+          # de tekst van deze versie uit CHANGELOG.md
+          awk -v v="## $V " 'index($0,v)==1{p=1;next} /^## /{p=0} p' CHANGELOG.md > notities.md
+      - name: Release maken
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          V=$(cat VERSIE)
+          if gh release view "v$V" >/dev/null 2>&1; then echo "release v$V bestaat al"; exit 0; fi
+          gh release create "v$V" "setos_${V}_all.deb" "setos_${V}_all.deb.sha256" --title "SetOS $V" --notes-file notities.md --latest

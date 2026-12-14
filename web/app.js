@@ -268,7 +268,7 @@ function teken() {
   $('#teller').hidden = !gegevens.updates;
   $('button.uit span').textContent = `Uitloggen (${gegevens.gebruiker})`;
   const pagina = actief.hash;
-  $('#inhoud').replaceChildren(...(actief === links[0] ? dashboard(gegevens) : pagina === '#gebruikers' ? gebruikers() : pagina === '#shares' ? shares() : pagina === '#schijven' ? schijvenPagina() : pagina === '#bestanden' ? bestandenPagina() : pagina === '#containers' ? containersPagina() : [el('div', 'kaart', el('h2', '', naam), el('div', 'klein', 'Dit onderdeel volgt in een latere fase.'))]));
+  $('#inhoud').replaceChildren(...(actief === links[0] ? dashboard(gegevens) : pagina === '#gebruikers' ? gebruikers() : pagina === '#shares' ? shares() : pagina === '#schijven' ? schijvenPagina() : pagina === '#bestanden' ? bestandenPagina() : pagina === '#containers' ? containersPagina() : pagina === '#updates' ? updatesPagina() : [el('div', 'kaart', el('h2', '', naam), el('div', 'klein', 'Dit onderdeel volgt in een latere fase.'))]));
 }
 
 async function haal() {
@@ -281,7 +281,7 @@ async function haal() {
 }
 
 if (location.hash === '#apps') location.hash = '#containers';   // de oude pagina Apps is samengevoegd met Containers
-addEventListener('hashchange', () => { if (location.hash === '#apps') location.hash = '#containers'; $('.app').classList.remove('open'); teken(); if (location.hash === '#gebruikers') haalGebruikers(); if (location.hash === '#shares') haalShares(); if (location.hash === '#schijven') haalSchijven(); if (location.hash === '#bestanden') haalMap(); if (location.hash === '#containers') haalContainers(); });
+addEventListener('hashchange', () => { if (location.hash === '#apps') location.hash = '#containers'; $('.app').classList.remove('open'); teken(); if (location.hash === '#gebruikers') haalGebruikers(); if (location.hash === '#shares') haalShares(); if (location.hash === '#schijven') haalSchijven(); if (location.hash === '#bestanden') haalMap(); if (location.hash === '#containers') haalContainers(); if (location.hash === '#updates') haalUpdates(); });
 $('.menuknop').addEventListener('click', (e) => { e.stopPropagation(); $('.app').classList.toggle('open'); });
 $('.hoofd').addEventListener('click', () => $('.app').classList.remove('open'));
 $('button.uit').addEventListener('click', async () => { await fetch('/api/uitloggen', { method: 'POST' }); location.replace('/login'); });

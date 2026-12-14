@@ -250,3 +250,9 @@ aside{border-right:1px solid var(--line)} aside .merk,header{border-bottom:1px s
 .hoofd main .ctk.overig{margin-top:0;border-top:1px solid var(--line);padding-top:2px}
 
 .hoofd main .ctk.overig .ct-kop b{font-size:.72rem}
+
+/* Merknaam zoals Job hem schrijft: setOS */
+.merk{text-transform:none;letter-spacing:.01em}
+/* Updates */
+.upd-regel{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:12px 14px;border-top:1px solid var(--line)}
+.upd-notities{margin:0;padding:10px 14px 14px;max-height:40vh;overflow:auto;white-space:pre-wrap;font:inherit;font-size:.85rem;color:var(--muted);border-top:1px solid var(--line)}
