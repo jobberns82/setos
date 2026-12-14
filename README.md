@@ -1,6 +1,6 @@
 # SetOS
 
-Visueel beheerpaneel voor een server met Debian 13 of Ubuntu 24.04 (of nieuwer). Versie 0.8.3: inloggen, dashboard, gebruikers, netwerkshares (ook van bestaande mappen), schijven, bestanden en apps (Docker Compose, met een formulier om apps samen te stellen).
+Visueel beheerpaneel voor een server met Debian 13 of Ubuntu 24.04 (of nieuwer). Versie 0.9.0: inloggen, dashboard, gebruikers, netwerkshares (ook van bestaande mappen), schijven, bestanden en apps (Docker Compose, met een formulier om apps samen te stellen), plus containers: overzicht, logs, terminal, updates met terugzetten en opruimen.
 
 ## Installeren
 ```

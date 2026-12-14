@@ -110,7 +110,7 @@ dialog select{font:inherit;font-size:.9rem;padding:7px 8px;border:1px solid var(
 @media(max-width:760px){.lijstkop,.fmitem{grid-template-columns:40px minmax(0,1fr) 32px}.lijstkop>:nth-child(3),.lijstkop>:nth-child(4),.lijstkop>:nth-child(5),.fmitem .gr,.fmitem .kol{display:none}.nm .m{display:block}.gereedschap{flex-wrap:wrap}.kruimels{order:3;flex-basis:100%}}
 .maakrij{display:flex;gap:10px}
 /* Apps */
-dialog.breed{width:min(720px,calc(100vw - 32px))}
+dialog.breed{width:min(900px,calc(100vw - 32px))}
 dialog textarea{font:13px/1.5 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;padding:10px 12px;border:1px solid var(--line);border-radius:6px;background:var(--field);color:var(--text);resize:vertical;tab-size:2;width:100%;box-sizing:border-box}
 pre.logboek{margin:0;max-height:60vh;overflow:auto;padding:12px;border:1px solid var(--line);border-radius:6px;background:var(--field);font:12px/1.5 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;white-space:pre-wrap;overflow-wrap:anywhere}
 dialog .logkop h2{margin:0 0 12px} dialog.breed{display:none} dialog.breed[open]{display:block}
@@ -118,11 +118,16 @@ dialog.breed[open]>.knoppen{margin-top:14px}
 .balkje.ruimte{margin-top:14px} .balkje .knoppen{display:flex;gap:8px}
 a.knop{text-decoration:none;text-align:center;box-sizing:border-box} a.knop.uit{opacity:.4;pointer-events:none}
 #inhoud>.kaart.los:first-child{margin-top:0}
-.cf-hoofd{display:flex;flex-direction:column;gap:14px;margin-top:14px}
+.cf-hoofd{display:flex;flex-direction:column;gap:12px;margin-top:12px}
+.cf-top{display:flex;align-items:flex-end;gap:12px;flex-wrap:wrap} .cf-top>.cf-veld,.cf-top>p{flex:1;min-width:200px;margin:0}
+.cf-paar{display:grid;grid-template-columns:minmax(0,2fr) minmax(0,1fr);gap:12px} .cf-drie{grid-template-columns:minmax(0,1fr) minmax(0,2fr) minmax(0,1.3fr)}
+.cf-paar select{width:100%;box-sizing:border-box;text-overflow:ellipsis}
+dialog.breed input:not([type=checkbox]){padding:8px 10px} dialog.breed select{padding:8px 8px}
+dialog.breed[open]{padding:20px 24px}
 .cf-tabs{display:flex;gap:8px} .cf-tabs .knop{padding:7px 16px}
-.cf-inhoud{display:flex;flex-direction:column;gap:16px}
+.cf-inhoud{display:flex;flex-direction:column;gap:12px}
 .cf-veld{display:flex;flex-direction:column;gap:5px}
-.cf-sectie{display:flex;flex-direction:column;gap:8px;padding-top:14px;border-top:1px solid var(--line)}
+.cf-sectie{display:flex;flex-direction:column;gap:6px;padding-top:12px;border-top:1px solid var(--line)}
 .cf-kop{display:flex;flex-direction:column;gap:1px}
 .cf-rij{display:grid;gap:8px;align-items:center}
 .cf-rij .knop{padding:7px 10px;font-size:.85rem;white-space:nowrap}
@@ -140,12 +145,24 @@ dialog input.ong,dialog textarea.ong{border-color:var(--bad)}
 .cf-diensten{display:flex;flex-wrap:wrap;gap:8px} .cf-diensten .knop{padding:7px 14px}
 .cf-links{justify-content:flex-start}
 .cf-sectiekop{display:flex;justify-content:space-between;align-items:flex-start;gap:12px}
-.cf-rij{grid-template-columns:minmax(0,1fr) minmax(0,1fr) 96px 32px} .cf-rij>*{min-width:0}
+.cf-rij{grid-template-columns:minmax(0,1fr) minmax(0,1fr) 96px 34px} .cf-rij>*{min-width:0}
 .cf-labels{margin-bottom:-2px} .cf-labels span:nth-child(3){text-align:center}
 .cf-breed{grid-column:2 / 4} .cf-breed input{width:100%}
 .cf-pathveld{position:relative} .cf-pathveld input{width:100%;box-sizing:border-box;padding-right:40px}
 .cf-kies{position:absolute;right:4px;top:50%;transform:translateY(-50%);opacity:.7}
 .cf-lezen{display:grid;place-items:center}
-.cf-min,.cf-plusknop{width:32px;height:32px;border:1px solid var(--line);background:var(--btn);color:var(--text);opacity:1;font-size:1.15rem;line-height:1}
+.cf-min,.cf-plusknop{width:34px;height:34px;border:1px solid var(--line);background:var(--btn);color:var(--text);opacity:1;font-size:1.15rem;line-height:1}
 .cf-min:hover,.cf-plusknop:hover{background:var(--hover)}
-@media(max-width:640px){.cf-rij{grid-template-columns:minmax(0,1fr) minmax(0,1fr) 32px}.cf-rij>.cf-lezen,.cf-rij>select{grid-column:1 / 3;justify-self:start}.cf-labels{display:none}.cf-breed{grid-column:2}}
+@media(max-width:640px){.cf-paar,.cf-drie{grid-template-columns:minmax(0,1fr)}.cf-top{align-items:stretch}.cf-rij{grid-template-columns:minmax(0,1fr) auto 34px}.cf-rij>:first-child{grid-column:1 / -1}.cf-rij>.cf-lezen{justify-self:center}.cf-labels{display:none}.cf-breed{grid-column:auto}}
+
+/* Containers */
+.stip{width:10px;height:10px;border-radius:50%;background:var(--muted);opacity:.55;justify-self:center} .stip.ok{background:var(--ok);opacity:1} .stip.warn{background:var(--warn);opacity:1} .stip.bad{background:var(--bad);opacity:1}
+.ct{display:grid;grid-template-columns:38px minmax(0,1.4fr) minmax(0,1fr) auto;align-items:center;gap:14px;padding:10px 0;border-top:1px dashed var(--line)}
+.ct-acties{display:flex;gap:6px;justify-content:flex-end} .ct-acties .knop{padding:6px 10px;font-size:.82rem;white-space:nowrap}
+.persoon.ct-kop{grid-template-columns:38px minmax(0,1fr) 130px 300px;cursor:default} .ct-groepacties{grid-template-columns:repeat(3,1fr)} .ct-groepacties .knop:first-child{grid-column:auto}
+.ct-noot{padding:4px 0 2px 52px}
+.termvak{height:55vh;background:#0f1b2e;border-radius:6px;padding:8px;overflow:hidden}
+@media(max-width:1100px){.persoon.ct-kop{grid-template-columns:38px 1fr auto}.ct-groepacties{grid-column:1/-1}.ct{grid-template-columns:20px minmax(0,1fr) auto}.ct>.wie:nth-child(3){grid-column:2;grid-row:2}.ct-acties{grid-column:1/-1;flex-wrap:wrap;justify-content:flex-start}}
+.kaart.los.ct-bar{margin-bottom:14px}
+.ct-bar{flex-wrap:wrap;gap:12px} .ct-bar>.wie{flex:1 1 260px} .ct-bar .knoppen{display:flex;flex-wrap:wrap;gap:8px}
+@media(max-width:700px){.ct-bar .knoppen{justify-content:flex-start}}

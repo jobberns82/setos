@@ -105,7 +105,7 @@
     const m = melding[app.naam];
     const poort = app.poorten[0];
     const info = b ? b.regel : m ? m.tekst
-      : [`${app.containers} ${app.containers === 1 ? 'container' : 'containers'}`, app.poorten.length ? `poort ${app.poorten.join(', ')}` : ''].filter(Boolean).join(' · ');
+      : [`${app.containers} ${app.containers === 1 ? 'container' : 'containers'}`, app.poorten.length ? `poort ${app.poorten.join(', ')}` : '', app.update ? 'update beschikbaar' : ''].filter(Boolean).join(' · ');
     const [stTekst, stKlasse] = STATUS[b ? 'bezig' : app.status];
     const open = el('a', 'knop licht', 'Openen');
     if (poort && app.status !== 'gestopt') { open.href = `${location.protocol}//${location.hostname}:${poort}/`; open.target = '_blank'; open.rel = 'noopener'; } else open.classList.add('uit');
@@ -143,6 +143,7 @@
       el('div', 'kaart', ...(rijen.length ? rijen : [el('div', 'klein', data.appdata_ok ? 'Nog geen apps. Kies App installeren en plak een compose-bestand.' : 'Kies eerst een schijf voor de appdata.')]))];
   }
 
+  window.bewerkApp = (naam) => bewerk({ naam });
   window.appsPagina = appsPagina;
   window.haalApps = haalApps;
 })();

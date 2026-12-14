@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.9.0 (2026-12-14)
+- Nieuw tabblad Containers, verwerkt uit Dock. Alle containers staan onder hun app, met status, gezondheid, CPU, geheugen en poorten. Containers die niet in SetOS zijn gemaakt staan onder Overige containers.
+- Per container: starten, stoppen, herstarten, verwijderen, logs (zoeken en pauzeren) en een terminal in de browser. Een container kan automatisch worden herstart als hij ongezond blijft.
+- Updates: SetOS zoekt zelf naar nieuwere images (instelbaar, standaard elk uur) en laat het versienummer en een link naar de wijzigingen zien. Bijwerken gaat per app via het compose-bestand, dus de instellingen blijven kloppen. De vorige versie blijft bewaard om terug te kunnen zetten. Per app kan automatisch bijwerken, eventueel alleen in een tijdvenster. Een update kan worden overgeslagen en de geschiedenis staat onderaan.
+- Bijwerken bij Apps gebruikt dezelfde route, en Apps toont of er een update is. Bewerken van het compose-bestand kan ook vanuit Containers.
+- Opruimen: ongebruikte images en build-cache, en ongebruikte volumes. Volumes wissen kan alleen met je wachtwoord en alleen de volumes die je zelf aanvinkt.
+- Niet overgenomen uit Dock: meldingen in de browser, en bijwerken van containers die niet in SetOS zijn gemaakt. De terminal van een container staat hier; de Terminal in het zijmenu is nog voor de server zelf.
+
+## 0.8.4 (2026-12-14)
+- Apps: het formulier is compacter. Het venster is breder, de naam van de app staat naast de knoppen Formulier en Compose, en service, image en herstarten staan op één regel. Invoervelden en tussenruimtes zijn kleiner, zodat meer op één scherm past. Op een telefoon krijgt elke tabelrij een eigen, leesbare indeling.
+- Herstarten heet nu "Tenzij handmatig gestopt" in plaats van een lange zin die werd afgekapt.
+
 ## 0.8.3 (2026-12-14)
 - Apps: poorten, mappen en variabelen staan in het formulier als tabel, met de kolommen Gastheer en Houder naast elkaar. De knop om een map te kiezen zit in het veld zelf, plus en min staan rechts. Het scherm Map kiezen heeft bovenaan "Map van deze app" voor een map op de appdata-schijf.
 - Een volume met alleen een naam (geen pad) kan in het formulier; het wordt bovenaan het compose-bestand vanzelf aangemaakt.

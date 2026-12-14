@@ -4,6 +4,7 @@ import grp, hashlib, tempfile, urllib.parse, ipaddress, json, os, pwd, re, secre
 from http import cookies
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import PAM   # uit het Debian-pakket python3-pam
+import containers
 
 HIER = os.path.dirname(os.path.abspath(__file__))
 WEB = os.environ.get("SETOS_WEB") or os.path.join(HIER, "..", "web")
@@ -898,7 +899,7 @@ def zet_appdata(d):
     schrijf(DOCKER_WACHT, f"# Beheerd door SetOS\n[Unit]\nRequiresMountsFor={mp}\n")
     subprocess.run(["systemctl", "daemon-reload"], capture_output=True, timeout=60)
 
-def containers(naam):
+def app_containers(naam):
     r = dc(naam, "ps", "--all", "--format", "json", tijd=30)
     tekst = r.stdout.strip()
     if r.returncode or not tekst:
@@ -919,7 +920,7 @@ def appslijst():
         if not APP_NAAM.fullmatch(naam) or not os.path.isfile(os.path.join(APPS_MAP, naam, "docker-compose.yml")):
             continue
         try:
-            cs = containers(naam)
+            cs = app_containers(naam)
         except (Fout, OSError, subprocess.SubprocessError, ValueError):
             cs = []
         draait = sum(c.get("State") == "running" for c in cs)
@@ -927,7 +928,7 @@ def appslijst():
         bezig = next((t for t in taken.values() if t.get("app") == naam and not t["klaar"]), None)
         uit.append({"naam": naam, "containers": len(cs), "draait": draait, "poorten": poorten,
                     "status": "bezig" if bezig else "actief" if cs and draait == len(cs) else "deels" if draait else "gestopt",
-                    "data": os.path.join(lees_env(naam).get("APPDATA", ""))})
+                    "data": os.path.join(lees_env(naam).get("APPDATA", "")), "update": containers.app_update(naam) if cs else False})
     return uit
 
 def lees_env(naam):
@@ -1136,8 +1137,9 @@ def beheer_apps(actie, d, zelf):
     if actie == "wijzig":
         controleer_compose(m, str(d.get("compose", "")))
         return app_taak(naam, [["up", "-d", "--remove-orphans"]], zelf)
-    stappen = {"start": [["up", "-d"]], "stop": [["stop"]], "herstart": [["restart"]],
-               "bijwerken": [["pull"], ["up", "-d"]]}.get(actie)
+    if actie == "bijwerken":
+        return containers.update_app(naam, zelf)
+    stappen = {"start": [["up", "-d"]], "stop": [["stop"]], "herstart": [["restart"]]}.get(actie)
     if stappen:
         return app_taak(naam, stappen, zelf)
     if actie == "verwijder":
@@ -1152,11 +1154,48 @@ def beheer_apps(actie, d, zelf):
         if r.returncode:
             raise Fout("Stoppen is niet gelukt: " + ((r.stderr or r.stdout).strip().splitlines() or [""])[-1][:200])
         shutil.rmtree(m)
+        containers.vergeet_app(naam)
         basis = appdata()
         if ook_data and data and basis and os.path.realpath(data).startswith(os.path.realpath(basis) + os.sep):
             shutil.rmtree(data, ignore_errors=True)
         print(f"Apps: {zelf} verwijderde {naam}" + (" met appdata" if ook_data else ""), flush=True)
         return None
+    raise Fout("Onbekende actie")
+
+def appnamen():
+    try:
+        return {n for n in os.listdir(APPS_MAP) if APP_NAAM.fullmatch(n) and os.path.isfile(os.path.join(APPS_MAP, n, "docker-compose.yml"))}
+    except OSError:
+        return set()
+
+def beheer_containers(actie, d, zelf):
+    """Containers: bediening, updates en opruimen. Geeft een dict (antwoord) of een taak-id terug."""
+    try:
+        if actie in ("start", "stop", "restart", "remove"):
+            return containers.doe(str(d.get("id", "")), actie) or {}
+        if actie == "controleer":
+            containers.controleer_op_achtergrond()
+            return {}
+        if actie in ("bijwerk", "terugzet"):
+            naam = str(d.get("app", ""))
+            app_map(naam)
+            if naam not in appnamen():
+                raise Fout("Dit is geen app van SetOS")
+            return {"taak": (containers.update_app if actie == "bijwerk" else containers.zet_terug)(naam, zelf)}
+        if actie == "auto":
+            if str(d.get("app", "")) not in appnamen():
+                raise Fout("Dit is geen app van SetOS")
+            return containers.zet("auto", str(d["app"]), d.get("aan") is True) or {}
+        if actie == "heal":
+            return containers.zet("heal", str(d.get("naam", "")), d.get("aan") is True) or {}
+        if actie == "overslaan":
+            return containers.overslaan(str(d.get("naam", "")), d.get("aan") is True) or {}
+        if actie == "instelling":
+            return containers.stel_in(d) or {}
+        if actie in ("images", "cache", "volumes"):
+            return containers.opruimen(actie, d, zelf) or {}
+    except subprocess.TimeoutExpired:
+        raise Fout("Docker reageert niet, probeer het later opnieuw")
     raise Fout("Onbekende actie")
 
 def beheer_bestanden(actie, d, zelf):
@@ -1232,7 +1271,8 @@ def beheer_bestanden(actie, d, zelf):
 BESTANDEN = {"/": ("index.html", "text/html"), "/login": ("login.html", "text/html"),
              "/stijl.css": ("stijl.css", "text/css"), "/app.js": ("app.js", "text/javascript"),
              "/thema.js": ("thema.js", "text/javascript"), "/login.js": ("login.js", "text/javascript"),
-             "/icon.svg": ("icon.svg", "image/svg+xml"), "/bestanden.js": ("bestanden.js", "text/javascript"), "/apps.js": ("apps.js", "text/javascript"), "/compose.js": ("compose.js", "text/javascript")}
+             "/icon.svg": ("icon.svg", "image/svg+xml"), "/bestanden.js": ("bestanden.js", "text/javascript"), "/apps.js": ("apps.js", "text/javascript"), "/compose.js": ("compose.js", "text/javascript"),
+             "/containers.js": ("containers.js", "text/javascript"), "/xterm.js": ("xterm.js", "text/javascript"), "/xterm.css": ("xterm.css", "text/css")}
 
 class Aanvraag(BaseHTTPRequestHandler):
     server_version, sys_version, timeout = "SetOS", "", 30
@@ -1246,7 +1286,7 @@ class Aanvraag(BaseHTTPRequestHandler):
         self.send_response(code)
         for k, v in [("Content-Type", soort + "; charset=utf-8"), ("Content-Length", str(len(inhoud))),
                      ("Cache-Control", "no-store"), ("X-Content-Type-Options", "nosniff"),
-                     ("Content-Security-Policy", "default-src 'self'; style-src 'self' 'unsafe-inline'; frame-ancestors 'none'"),
+                     ("Content-Security-Policy", "default-src 'self'; style-src 'self' 'unsafe-inline'; connect-src 'self' ws: wss:; frame-ancestors 'none'"),
                      *extra]:
             self.send_header(k, v)
         self.end_headers()
@@ -1391,6 +1431,27 @@ class Aanvraag(BaseHTTPRequestHandler):
                 return self.antwoord(400, {"fout": str(f)})
             except (OSError, subprocess.SubprocessError):
                 return self.antwoord(400, {"fout": "Dat kon niet worden gelezen"})
+        if pad.startswith("/api/containers"):
+            if not self.gebruiker():
+                return self.antwoord(401, {"fout": "Niet ingelogd"})
+            q = urllib.parse.parse_qs(urllib.parse.urlsplit(self.path).query)
+            try:
+                if pad == "/api/containers":
+                    return self.antwoord(200, containers.overzicht())
+                if pad == "/api/containers/logs":
+                    return self.antwoord(200, {"logboek": containers.logs(q.get("id", [""])[0], q.get("tail", ["300"])[0])})
+                if pad == "/api/containers/opruimen":
+                    return self.antwoord(200, containers.schijfgebruik())
+                if pad == "/api/containers/terminal":
+                    herkomst = self.headers.get("Origin")
+                    if not herkomst or herkomst.split("://", 1)[-1] != self.headers.get("Host"):
+                        return self.antwoord(403, {"fout": "Verkeerde herkomst"})
+                    return containers.terminal(self, q.get("id", [""])[0], int(q.get("c", ["80"])[0]), int(q.get("r", ["24"])[0]))
+            except Fout as f:
+                return self.antwoord(400, {"fout": str(f)})
+            except (OSError, subprocess.SubprocessError, ValueError):
+                return self.antwoord(400, {"fout": "Dat kon niet worden gelezen"})
+            return self.antwoord(404, {"fout": "Niet gevonden"})
         if pad == "/api/taak":
             if not self.gebruiker():
                 return self.antwoord(401, {"fout": "Niet ingelogd"})
@@ -1445,6 +1506,25 @@ class Aanvraag(BaseHTTPRequestHandler):
                 with beheer_slot:
                     tid = beheer_apps(self.path.rsplit("/", 1)[1], d, zelf)
                 return self.antwoord(200, tid if isinstance(tid, dict) else {"taak": tid})
+            except ValueError:
+                return self.antwoord(400, {"fout": "Ongeldige aanvraag"})
+            except Fout as f:
+                return self.antwoord(400, {"fout": str(f)})
+            except (OSError, subprocess.SubprocessError) as f:
+                print("Fout bij", self.path, repr(f), flush=True)
+                return self.antwoord(500, {"fout": "Er ging iets mis op de server. Kijk in het logboek: journalctl -u setos"})
+        if self.path.startswith("/api/containers/"):
+            zelf = self.gebruiker()
+            if not zelf:
+                return self.antwoord(401, {"fout": "Niet ingelogd"})
+            try:
+                lengte = int(self.headers.get("Content-Length", 0))
+                if not 0 < lengte <= 65536 or "application/json" not in self.headers.get("Content-Type", ""):
+                    raise ValueError
+                d = json.loads(self.rfile.read(lengte))
+                if not isinstance(d, dict):
+                    raise ValueError
+                return self.antwoord(200, beheer_containers(self.path.rsplit("/", 1)[1], d, zelf))
             except ValueError:
                 return self.antwoord(400, {"fout": "Ongeldige aanvraag"})
             except Fout as f:
@@ -1525,4 +1605,5 @@ if __name__ == "__main__":
             bewaar_shares(lees_shares())
         except (Fout, OSError) as f:
             print("Samba instellen is niet gelukt:", f, flush=True)
+    containers.init(Fout=Fout, schrijf=schrijf, appnamen=appnamen, app_taak=app_taak, taken=taken, wachtwoord_ok=controleer)
     ThreadingHTTPServer(("0.0.0.0", POORT), Aanvraag).serve_forever()

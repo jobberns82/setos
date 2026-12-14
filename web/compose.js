@@ -5,7 +5,7 @@
 (() => {
   const APP_NAAM = /^[a-z0-9][a-z0-9_-]{0,30}$/;
   const ENV_NAAM = /^[A-Za-z_][A-Za-z0-9_.-]*$/;
-  const RESTART = [['unless-stopped', 'Altijd, behalve na handmatig stoppen'], ['always', 'Altijd'], ['on-failure', 'Alleen na een fout'], ['no', 'Nooit']];
+  const RESTART = [['unless-stopped', 'Tenzij handmatig gestopt'], ['always', 'Altijd'], ['on-failure', 'Alleen na een fout'], ['no', 'Nooit']];
 
   async function post(actie, gegevens) {
     const r = await fetch(`/api/apps/${actie}`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(gegevens) });
@@ -261,9 +261,11 @@
         ...(ds.poortenExtra.length ? [`${ds.poortenExtra.length} extra ${ds.poortenExtra.length === 1 ? 'poort' : 'poorten'}`] : []),
         ...ds.volumes.filter((v) => v[3]).map((v) => `opties bij ${v[1]} (${Object.values(v[3]).join(', ')})`)];
       inhoud.replaceChildren(
-        ...(meer ? [el('div', 'cf-diensten', ...tabKnoppen), el('label', 'cf-veld', el('span', 'klein', 'Naam van de service'), dienstNaamVeld)] : []),
-        el('label', 'cf-veld', el('span', 'klein', 'Image'), beeldVeld),
-        el('label', 'cf-veld', el('span', 'klein', 'Herstarten'), restart),
+        ...(meer ? [el('div', 'cf-diensten', ...tabKnoppen)] : []),
+        el('div', meer ? 'cf-paar cf-drie' : 'cf-paar',
+          ...(meer ? [el('label', 'cf-veld', el('span', 'klein', 'Naam van de service'), dienstNaamVeld)] : []),
+          el('label', 'cf-veld cf-image', el('span', 'klein', 'Image'), beeldVeld),
+          el('label', 'cf-veld', el('span', 'klein', 'Herstarten'), restart)),
         sectie('Poorten', 'Met welke poort open je de app op deze server?', ['Gastheer', 'Houder', 'Protocol'], poorten, 'Poort toevoegen', () => { ds.poorten.push(['', '', 'tcp']); tekenForm(); }),
         sectie('Mappen', 'Welke map op de server gebruikt de app, en waar ziet de app die?', ['Gastheer', 'Houder', 'Alleen lezen'], mappen, 'Map toevoegen', () => { ds.volumes.push(['', '', false, null]); tekenForm(); }),
         sectie('Variabelen', 'Instellingen van de app, zoals een gebruikersnaam.', ['Naam', 'Waarde'], env, 'Variabele toevoegen', () => { ds.env.push(['', '']); tekenForm(); }),
@@ -326,8 +328,10 @@
 
     const kop = el('div', 'cf-tabs', tabForm, tabYaml);
     const hoofd = el('div', 'cf-hoofd',
-      ...(naamVeld ? [el('label', 'cf-veld', el('span', 'klein', 'Naam van de app'), naamVeld)] : [el('p', 'klein', `App: ${o.naam}`)]),
-      kop, inhoud, meldingen, el('div', 'cf-controle', controleKnop), uitslag);
+      el('div', 'cf-top',
+        ...(naamVeld ? [el('label', 'cf-veld', el('span', 'klein', 'Naam van de app'), naamVeld)] : [el('p', 'klein', `App: ${o.naam}`)]),
+        kop),
+      inhoud, meldingen, el('div', 'cf-controle', controleKnop), uitslag);
     hoofd.addEventListener('keydown', (e) => { if (e.key === 'Enter' && e.target.tagName === 'INPUT' && e.target.type !== 'checkbox') e.preventDefault(); });
 
     o.maak(o.titel, [hoofd], {
