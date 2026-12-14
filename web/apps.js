@@ -1,4 +1,4 @@
-// Apps: Docker Compose-apps installeren en beheren. Gebruikt el, knop, veld, venster, metLabel, maat uit app.js
+// Apps: logica voor Docker Compose-apps (installeren, bewerken, verwijderen); de weergave staat in containers.js. Gebruikt el, knop, veld, venster, metLabel, maat uit app.js
 // en keuzemenu/BIC uit bestanden.js. Eigen scope; alleen appsPagina en haalApps zijn van buiten te gebruiken.
 (() => {
   let data = null;
@@ -99,51 +99,7 @@
     { tekst: 'Opslaan', doe: (v) => stuurApp('appdata', { schijf: v.schijf }) });
   }
 
-  const STATUS = { actief: ['Actief', 'rol beheerder'], deels: ['Deels actief', 'rol'], gestopt: ['Gestopt', 'rol'], bezig: ['Bezig', 'rol'] };
-  function appRij(app) {
-    const b = bezig[app.naam];
-    const m = melding[app.naam];
-    const poort = app.poorten[0];
-    const info = b ? b.regel : m ? m.tekst
-      : [`${app.containers} ${app.containers === 1 ? 'container' : 'containers'}`, app.poorten.length ? `poort ${app.poorten.join(', ')}` : '', app.update ? 'update beschikbaar' : ''].filter(Boolean).join(' · ');
-    const [stTekst, stKlasse] = STATUS[b ? 'bezig' : app.status];
-    const open = el('a', 'knop licht', 'Openen');
-    if (poort && app.status !== 'gestopt') { open.href = `${location.protocol}//${location.hostname}:${poort}/`; open.target = '_blank'; open.rel = 'noopener'; } else open.classList.add('uit');
-    const aan = app.status === 'actief' || app.status === 'deels';
-    const startStop = knop(aan ? 'Stoppen' : 'Starten', 'knop licht', () => stuurApp(aan ? 'stop' : 'start', { naam: app.naam }).catch((e) => { melding[app.naam] = { fout: true, tekst: e.message }; teken(); }));
-    const meer = knop('Meer', 'knop licht', () => keuzemenu(meer, [
-      ['Herstarten', 'vernieuw', () => stuurApp('herstart', { naam: app.naam }).catch((e) => { melding[app.naam] = { fout: true, tekst: e.message }; teken(); })],
-      ['Bijwerken', 'download', () => stuurApp('bijwerken', { naam: app.naam }).catch((e) => { melding[app.naam] = { fout: true, tekst: e.message }; teken(); })],
-      ['Bewerken', 'potlood', () => bewerk(app)],
-      ['Logboek', 'doc', () => logboek(app)],
-      ['Verwijderen', 'bak', () => verwijder(app), true]]));
-    if (b) { startStop.disabled = true; meer.disabled = true; }
-    const wie = el('div', 'wie', el('b', '', app.naam), el('span', `klein${m && m.fout ? ' waarschuw' : ''}`, info));
-    return el('div', 'persoon', el('div', 'avatar', app.naam[0].toUpperCase()), wie, el('span', stKlasse, stTekst), el('div', 'acties', open, startStop, meer));
-  }
-
-  function appsPagina() {
-    if (!data) { if (!laden) { laden = true; haalApps().finally(() => { laden = false; }); } return [el('div', 'kaart', el('div', 'klein', 'Laden…'))]; }
-    if (data.fout) return [el('div', 'kaart', el('div', 'klein', data.fout))];
-    if (!data.docker) return [el('div', 'kaart', el('div', 'klein', 'Docker is niet geïnstalleerd op deze server.'))];
-    const ad = el('div', 'kaart los',
-      el('div', 'wie', el('b', '', 'Appdata'), el('span', `klein${data.appdata_ok ? '' : ' waarschuw'}`,
-        data.appdata ? (data.appdata_ok ? `Alle apps bewaren hun gegevens in ${data.appdata}${data.appdata === data.systeem ? ' (systeemschijf)' : ''} · ${maat(data.vrij)} vrij` : `De schijf van ${data.appdata} is niet aangekoppeld`)
-          : 'Kies eerst een schijf waarop de apps hun gegevens bewaren')),
-      knop(data.appdata ? 'Wijzigen' : 'Schijf kiezen', data.appdata ? 'knop licht' : 'knop', kiesAppdata));
-    // waarschuwing als de appdata-schijf bijna vol is (minder dan 10% of 5 GB vrij)
-    if (data.appdata_ok && data.totaal && (data.vrij < data.totaal * 0.1 || data.vrij < 5e9)) {
-      ad.querySelector('.wie').append(el('span', 'klein waarschuw', `Let op: er is nog maar ${maat(data.vrij)} vrij. Een volle ${data.appdata === data.systeem ? 'systeemschijf kan de hele server laten vastlopen' : 'schijf laat apps vastlopen'}.`));
-    }
-    const nieuw = knop('App installeren', 'knop', installeer);
-    nieuw.disabled = !data.appdata_ok;
-    const rijen = data.apps.map(appRij);
-    return [ad,
-      el('div', 'balkje ruimte', el('span', 'klein', `${rijen.length} ${rijen.length === 1 ? 'app' : 'apps'}`), el('div', 'knoppen', knop('Vernieuwen', 'knop licht', haalApps), nieuw)),
-      el('div', 'kaart', ...(rijen.length ? rijen : [el('div', 'klein', data.appdata_ok ? 'Nog geen apps. Kies App installeren en plak een compose-bestand.' : 'Kies eerst een schijf voor de appdata.')]))];
-  }
-
+  // De pagina zelf staat in containers.js; hier blijft de logica voor installeren, bewerken en verwijderen.
+  window.appsAPI = { installeer, kiesAppdata, bewerk, verwijder, stuurApp, haalApps, bezig, melding, data: () => data };
   window.bewerkApp = (naam) => bewerk({ naam });
-  window.appsPagina = appsPagina;
-  window.haalApps = haalApps;
 })();

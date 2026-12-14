@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.9.1 (2026-12-14)
+- Apps en Containers zijn samengevoegd tot één tabblad, Containers. Elke app is een kop met pictogrammen om te openen, starten of stoppen, bij te werken, het compose-bestand te bewerken en meer (herstarten, automatisch bijwerken, logboek, verwijderen). De containers van de app staan eronder. Bovenaan staan de appdata-schijf en de pictogrammen voor App installeren, controleren, opruimen en instellingen. De oude link naar Apps gaat naar Containers.
+- Containers: de lijst is veel compacter. Elke container is één dunne regel met pictogrammen (starten of stoppen, herstarten, logs, terminal, meer) zoals in Dock, in plaats van tekstknoppen. De app-kop en de balk bovenaan hebben ook pictogrammen, en het aantal beschikbare updates staat als getal op het updatepictogram. Er passen nu ruim twintig containers op een scherm zonder veel scrollen.
+
 ## 0.9.0 (2026-12-14)
 - Nieuw tabblad Containers, verwerkt uit Dock. Alle containers staan onder hun app, met status, gezondheid, CPU, geheugen en poorten. Containers die niet in SetOS zijn gemaakt staan onder Overige containers.
 - Per container: starten, stoppen, herstarten, verwijderen, logs (zoeken en pauzeren) en een terminal in de browser. Een container kan automatisch worden herstart als hij ongezond blijft.
