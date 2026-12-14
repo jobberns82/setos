@@ -228,3 +228,16 @@ aside{border-right:1px solid var(--line)} aside .merk,header{border-bottom:1px s
 .hoofd main .lijstkop{border-bottom:1px solid var(--line)} .hoofd main .fmvoet{border-top:1px solid var(--line)}
 .hoofd main .persoon{border-top:1px solid var(--line)} .hoofd main .persoon:first-child{border-top:0}
 .hoofd main .wrij+.wrij{border-top:1px solid var(--line);border-radius:0}
+
+/* Middenweg (0.10.0): één rand om een blok of een lange lijst, daarbinnen alleen dunne lijntjes */
+.hoofd main .kaart{background:var(--card);border:1px solid var(--line);border-radius:8px;padding:10px 14px;margin:0 0 12px}
+.hoofd main .minibalk{background:var(--card);border:1px solid var(--line);border-radius:8px;padding:10px 14px;margin:0 0 12px}
+.hoofd main .dash2 .kaart{padding:10px 14px;margin:0}
+.hoofd main .ctlijst{padding:0;overflow:hidden}
+.hoofd main .ct-bar{padding:8px 8px 8px 14px;margin:0;border-bottom:1px solid var(--line)}
+.hoofd main .ctk{border-top:0;padding:0;margin:0;border-bottom:1px solid var(--line)} .hoofd main .ctk:last-child{border-bottom:0}
+.hoofd main .ct-kop{background:var(--hover);padding:3px 8px 3px 14px} .hoofd main .ctk .ct{border-radius:0}
+.hoofd main .ctleeg{padding:14px}
+.hoofd main .knopgroep,.hoofd main .knopgroep.maak{background:var(--field);border:1px solid var(--line);padding:2px}
+.hoofd main .fmvoet{border-top:1px solid var(--line)}
+.dash2{gap:12px}

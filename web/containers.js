@@ -284,7 +284,7 @@
   }
 
   function groep(naam, lijst, app) {
-    if (app && lijst.length === 1) return el('div', 'kaart ctk', containerRij(lijst[0], app));
+    if (app && lijst.length === 1) return el('div', 'ctk', containerRij(lijst[0], app));
     const draait = lijst.filter(lopend).length;
     let links; const acties = el('div', 'ct-acties');
     if (app) {
@@ -297,7 +297,7 @@
     } else {
       links = el('div', 'ct-kopnaam', el('b', '', 'Overige containers'), el('span', 'klein', `${lijst.length === 1 ? '1 container' : `${lijst.length} containers`} · niet gemaakt in SetOS`));
     }
-    return el('div', 'kaart ctk', el('div', 'ct-kop', links, acties), ...lijst.map((c) => containerRij(c)));
+    return el('div', 'ctk', el('div', 'ct-kop', links, acties), ...lijst.map((c) => containerRij(c)));
   }
   function terugzetten(naam) {
     venster(`${naam}: vorige versie terugzetten`, [el('p', 'klein', 'De app gaat terug naar de images van vóór de laatste update. Gegevens in de appdata blijven zoals ze zijn.')],
@@ -340,7 +340,7 @@
     const appdata = el('span', `klein${ad.appdata_ok && !vol ? '' : ' waarschuw'}`, !ad.appdata ? 'Kies eerst een schijf voor de appdata'
       : !ad.appdata_ok ? `De schijf van ${ad.appdata} is niet aangekoppeld`
         : `Appdata: ${ad.appdata}${ad.appdata === ad.systeem ? ' (systeemschijf)' : ''} · ${maat(ad.vrij)} vrij${vol ? ' (bijna vol)' : ''}`);
-    const bar = el('div', 'kaart los ct-bar',
+    const bar = el('div', 'ct-bar',
       el('div', 'ct-barinfo', el('b', '', 'Containers'), el('span', 'klein', `${alle.length} · ${status}`), appdata,
         ...(fouten.length && !data.controle.bezig ? [el('span', 'klein waarschuw', `${fouten.length} niet gecontroleerd: ${fouten[0].update.notitie}`)] : []),
         ...(bericht ? [el('span', 'klein waarschuw', bericht)] : []),
@@ -349,7 +349,7 @@
     const groepen = data.apps.map((a) => groep(a.naam, alle.filter((c) => c.app === a.naam), a));
     const overig = alle.filter((c) => !c.app);
     if (overig.length) groepen.push(groep('overig', overig, null));
-    return [bar, ...(groepen.length ? groepen : [el('div', 'kaart', el('div', 'klein', ad.appdata_ok ? 'Nog geen apps of containers. Kies + en plak een compose-bestand.' : 'Kies eerst een schijf voor de appdata, daarna kun je apps installeren.'))]), geschiedenis()].filter(Boolean);
+    return [el('div', 'kaart ctlijst', bar, ...(groepen.length ? groepen : [el('div', 'klein ctleeg', ad.appdata_ok ? 'Nog geen apps of containers. Kies + en plak een compose-bestand.' : 'Kies eerst een schijf voor de appdata, daarna kun je apps installeren.')])), geschiedenis()].filter(Boolean);
   }
 
   setInterval(() => { if (location.hash === '#containers' && !document.hidden && !document.querySelector('dialog[open]')) haalContainers(); }, 4000);

@@ -1,7 +1,7 @@
 # Changelog
 
-## 0.10.0 (2026-12-14)
-- Platter opgemaakt, overal: geen kaders en randen meer om blokken, tabellen en knoppen. Hiërarchie komt van ruimte, tekstgrootte en een lichte tint bij aanwijzen.
+## 0.10.1 (2026-12-14)
+- Platter opgemaakt: één rand om een blok of een lange lijst, daarbinnen geen kaders meer, alleen dunne lijntjes, tekstgrootte en een lichte tint voor de hiërarchie. De containers staan samen in één omrande lijst.
 - Containers: elke container is één vloeiende regel (naam, image en versie, status, gebruik). In de regel staan maximaal drie pictogrammen, de rest zit onder de drie puntjes. Een app met één container staat op één regel. Bovenaan staan alleen Alles bijwerken (als dat kan), App installeren en de drie puntjes (controleren, opruimen, instellingen, schijf voor de appdata).
 - Bestanden: de kolom Soort en bij de prullenbak de kolom Schijf zijn weg, de regels zijn dunner. De overzichtspagina met schijven is een dunne lijst in plaats van grote tegels.
 - Dashboard: het blok Diensten is weggehaald (komt later in een andere vorm terug). Schijven en Status zijn compacter.
