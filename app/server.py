@@ -3,7 +3,7 @@
 import grp, ipaddress, json, os, pwd, re, secrets, shutil, socket, subprocess, threading, time
 from http import cookies
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
-import pam
+import PAM   # uit het Debian-pakket python3-pam
 
 HIER = os.path.dirname(os.path.abspath(__file__))
 WEB = os.environ.get("SETOS_WEB") or os.path.join(HIER, "..", "web")
@@ -303,6 +303,21 @@ def vergeet_in_shares(naam):
             r.pop(naam, None)
         bewaar_shares(db)
 
+def controleer(naam, ww):
+    """Wachtwoord en account controleren via PAM."""
+    def gesprek(auth, vragen, data):
+        return [(ww, 0) if soort in (PAM.PAM_PROMPT_ECHO_OFF, PAM.PAM_PROMPT_ECHO_ON) else ("", 0) for _, soort in vragen]
+    try:
+        auth = PAM.pam()
+        auth.start("setos")
+        auth.set_item(PAM.PAM_USER, naam)
+        auth.set_item(PAM.PAM_CONV, gesprek)
+        auth.authenticate()
+        auth.acct_mgmt()
+        return True
+    except PAM.error:
+        return False
+
 BESTANDEN = {"/": ("index.html", "text/html"), "/login": ("login.html", "text/html"),
              "/stijl.css": ("stijl.css", "text/css"), "/app.js": ("app.js", "text/javascript"),
              "/thema.js": ("thema.js", "text/javascript"), "/login.js": ("login.js", "text/javascript"),
@@ -423,7 +438,7 @@ class Aanvraag(BaseHTTPRequestHandler):
             if len(recent) >= 5:
                 return self.antwoord(429, {"fout": "Te veel pogingen, wacht 5 minuten"})
             fouten[ip] = recent + [time.time()]
-        if not (pam.pam().authenticate(naam, ww, service="setos") and mag_beheren(naam)):
+        if not (controleer(naam, ww) and mag_beheren(naam)):
             return self.antwoord(401, {"fout": "Inloggen is niet gelukt"})
         with slot:
             fouten.pop(ip, None)

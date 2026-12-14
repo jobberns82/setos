@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.3.1 (2026-12-14)
+- Opgelost: SetOS startte niet op Debian (verkeerde PAM-module).
+
 ## 0.3.0 (2026-12-14)
 - Shares (Samba): aanmaken, toegang per gebruiker, niet meer delen, persoonlijke mappen aan of uit (standaard uit).
 
