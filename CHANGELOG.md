@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.4.1 (2026-12-14)
+- Schijven: elke schijf staat dicht en klapt open met de pijl of een klik op de regel.
+
 ## 0.4.0 (2026-12-14)
 - Schijven: overzicht, aankoppelen (blijft na herstart, via /etc/fstab met nofail), ontkoppelen, wissen en formatteren naar ext4.
 - Formatteren vraagt de exacte schijfnaam en je wachtwoord. De systeemschijf, LVM, RAID en versleuteling zijn geblokkeerd.
