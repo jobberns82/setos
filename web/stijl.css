@@ -109,3 +109,12 @@ dialog select{font:inherit;font-size:.9rem;padding:7px 8px;border:1px solid var(
 .wtegel .regel{padding:6px 0 0}
 @media(max-width:760px){.lijstkop,.fmitem{grid-template-columns:40px minmax(0,1fr) 32px}.lijstkop>:nth-child(3),.lijstkop>:nth-child(4),.lijstkop>:nth-child(5),.fmitem .gr,.fmitem .kol{display:none}.nm .m{display:block}.gereedschap{flex-wrap:wrap}.kruimels{order:3;flex-basis:100%}}
 .maakrij{display:flex;gap:10px}
+/* Apps */
+dialog.breed{width:min(720px,calc(100vw - 32px))}
+dialog textarea{font:13px/1.5 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;padding:10px 12px;border:1px solid var(--line);border-radius:6px;background:var(--field);color:var(--text);resize:vertical;tab-size:2;width:100%;box-sizing:border-box}
+pre.logboek{margin:0;max-height:60vh;overflow:auto;padding:12px;border:1px solid var(--line);border-radius:6px;background:var(--field);font:12px/1.5 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;white-space:pre-wrap;overflow-wrap:anywhere}
+dialog .logkop h2{margin:0 0 12px} dialog.breed{display:none} dialog.breed[open]{display:block}
+dialog.breed[open]>.knoppen{margin-top:14px}
+.balkje.ruimte{margin-top:14px} .balkje .knoppen{display:flex;gap:8px}
+a.knop{text-decoration:none;text-align:center;box-sizing:border-box} a.knop.uit{opacity:.4;pointer-events:none}
+#inhoud>.kaart.los:first-child{margin-top:0}

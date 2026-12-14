@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.6.0 (2026-12-14)
+- Apps: installeren met een compose-bestand, openen, starten, stoppen, herstarten, bijwerken, bewerken, logboek en verwijderen. Downloaden en starten lopen op de achtergrond met voortgang.
+- Appdata: kies in de interface op welke schijf de apps hun gegevens bewaren (map AppData, in compose als ${APPDATA}). Docker start pas als die schijf is aangekoppeld (systemd RequiresMountsFor), en de schijf kan niet worden ontkoppeld zolang hij appdata bevat.
+- Appdata wissen bij het verwijderen van een app vraagt je wachtwoord.
+- Werkt op Debian 13 en Ubuntu 24.04 of nieuwer: de installatie kiest zelf de juiste Docker- en Compose-pakketten (ook docker-ce van Docker zelf).
+
 ## 0.5.0 (2026-12-14)
 - Bestanden: eenvoudige bestandsbeheerder in de stijl van Files. Schijven, shares en persoonlijke mappen bekijken, map maken, uploaden (ook slepen), downloaden, hernoemen en verwijderen.
 - Kopiëren, knippen en plakken, ook tussen schijven, met voortgang. Er wordt nooit iets overschreven: een dubbele naam wordt "naam (2)". Bij verplaatsen naar een andere schijf wordt het origineel pas weggehaald na een geslaagde kopie.

@@ -14,7 +14,7 @@
 - Schijfacties: systeemschijf vergrendeld, wissen apart en bevestigen door typen, eerst testen op virtuele schijven.
 
 ## Nog te doen
-Bestanden gelijktrekken met Files (jobberns82/files), groepen, shares op bestaande schijven en mappen, schijven (formatteren, partitioneren, aankoppelen), rechten, apps installeren, terminal, updates, logboek, instellingen, HTTPS, apt-bron.
+Bestanden gelijktrekken met Files (jobberns82/files), groepen, shares op bestaande schijven en mappen, schijven (formatteren, partitioneren, aankoppelen), rechten, apps uit een catalogus, terminal, updates, logboek, instellingen, HTTPS, apt-bron.
 
 ## Veiligheidsregels Schijven (niet afzwakken)
 - Elke actie zoekt de schijf opnieuw op en vergelijkt een vingerafdruk (pad, grootte, serienummer, indeling). Wijkt die af, dan stopt de actie.

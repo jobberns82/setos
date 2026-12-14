@@ -303,4 +303,6 @@ function bestandenPagina() {
 
 window.bestandenPagina = bestandenPagina;
 window.haalMap = haalMap;
+window.keuzemenu = menu;
+window.BIC = BIC;
 })();

@@ -487,6 +487,8 @@ def beheer_schijven(actie, d, zelf):
     elif actie == "ontkoppel":
         if not mp or not vrij_pad(mp):
             raise Fout("Dit deel kan niet worden ontkoppeld")
+        if (appdata() or "").startswith(mp + "/"):
+            raise Fout("Op deze schijf staat de appdata van je apps. Kies eerst een andere schijf bij Apps.")
         setos = mp in door_setos()
         if not setos and in_fstab(mp=mp):
             raise Fout("Deze schijf staat in /etc/fstab maar is niet door SetOS toegevoegd. Pas die zelf aan.")
@@ -784,6 +786,194 @@ def plak(d, zelf):
         threading.Thread(target=voer_plak_uit, args=(tid, bronnen, doel, knip, zelf), daemon=True).start()
     return tid
 
+# ---- Apps (Docker Compose) ----
+# Elke app is een eigen compose-project in /var/lib/setos/apps/<naam>. Gegevens staan in <appdata>/<naam>,
+# in het compose-bestand bereikbaar als ${APPDATA}. Docker start pas als de appdata-schijf is aangekoppeld.
+APPS_MAP = "/var/lib/setos/apps"
+INSTELLINGEN = "/var/lib/setos/instellingen.json"
+APP_NAAM = re.compile(r"[a-z0-9][a-z0-9_-]{0,30}")
+DOCKER_WACHT = "/etc/systemd/system/docker.service.d/setos-appdata.conf"
+
+def instellingen():
+    try:
+        with open(INSTELLINGEN) as f:
+            return json.load(f)
+    except (OSError, ValueError):
+        return {}
+
+def appdata():
+    return instellingen().get("appdata")
+
+def compose():
+    if shutil.which("docker") and subprocess.run(["docker", "compose", "version"], capture_output=True, timeout=30).returncode == 0:
+        return ["docker", "compose"]
+    if shutil.which("docker-compose"):   # los programma (Debian); versie 1 kent de nodige opties niet
+        v = subprocess.run(["docker-compose", "version", "--short"], capture_output=True, text=True, timeout=30).stdout.strip().lstrip("v")
+        if v[:1].isdigit() and int(v.split(".")[0]) >= 2:
+            return ["docker-compose"]
+        raise Fout("Docker Compose 2 of nieuwer is nodig")
+    raise Fout("Docker Compose is niet geïnstalleerd")
+
+def app_map(naam):
+    if not APP_NAAM.fullmatch(str(naam)):
+        raise Fout("Gebruik kleine letters, cijfers, - of _ en begin met een letter of cijfer")
+    return os.path.join(APPS_MAP, naam)
+
+def dc(naam, *args, tijd=120):
+    m = app_map(naam)
+    return subprocess.run(compose() + ["-p", naam, "-f", os.path.join(m, "docker-compose.yml"), *args],
+                          cwd=m, capture_output=True, text=True, timeout=tijd)
+
+def zet_appdata(d):
+    mp = str(d.get("schijf", ""))
+    schijven = {w["abs"] for w in wortels().values() if w["soort"] == "schijf"}
+    if mp not in schijven or not os.path.ismount(mp):
+        raise Fout("Kies een aangekoppelde schijf")
+    if re.search(r"\s", mp):
+        raise Fout("Kies een schijf zonder spatie in de naam")
+    basis = os.path.join(mp, "AppData")
+    os.makedirs(basis, exist_ok=True)
+    os.makedirs(os.path.dirname(INSTELLINGEN), exist_ok=True)
+    schrijf(INSTELLINGEN, json.dumps({**instellingen(), "appdata": basis}))
+    # standaard systemd: Docker (en dus elke app) start pas als deze schijf er is
+    os.makedirs(os.path.dirname(DOCKER_WACHT), exist_ok=True)
+    schrijf(DOCKER_WACHT, f"# Beheerd door SetOS\n[Unit]\nRequiresMountsFor={mp}\n")
+    subprocess.run(["systemctl", "daemon-reload"], capture_output=True, timeout=60)
+
+def containers(naam):
+    r = dc(naam, "ps", "--all", "--format", "json", tijd=30)
+    tekst = r.stdout.strip()
+    if r.returncode or not tekst:
+        return []
+    try:
+        data = json.loads(tekst)
+        return data if isinstance(data, list) else [data]
+    except ValueError:
+        return [json.loads(regel) for regel in tekst.splitlines() if regel.strip().startswith("{")]
+
+def appslijst():
+    uit = []
+    try:
+        namen = sorted(os.listdir(APPS_MAP))
+    except OSError:
+        namen = []
+    for naam in namen:
+        if not APP_NAAM.fullmatch(naam) or not os.path.isfile(os.path.join(APPS_MAP, naam, "docker-compose.yml")):
+            continue
+        try:
+            cs = containers(naam)
+        except (Fout, OSError, subprocess.SubprocessError, ValueError):
+            cs = []
+        draait = sum(c.get("State") == "running" for c in cs)
+        poorten = sorted({p["PublishedPort"] for c in cs for p in (c.get("Publishers") or []) if p.get("PublishedPort") and p.get("Protocol", "tcp") == "tcp"})
+        bezig = next((t for t in taken.values() if t.get("app") == naam and not t["klaar"]), None)
+        uit.append({"naam": naam, "containers": len(cs), "draait": draait, "poorten": poorten,
+                    "status": "bezig" if bezig else "actief" if cs and draait == len(cs) else "deels" if draait else "gestopt",
+                    "data": os.path.join(lees_env(naam).get("APPDATA", ""))})
+    return uit
+
+def lees_env(naam):
+    try:
+        return dict(regel.split("=", 1) for regel in lees(os.path.join(app_map(naam), ".env")).splitlines() if "=" in regel)
+    except OSError:
+        return {}
+
+def app_taak(naam, stappen, zelf):
+    """Docker-commando's op de achtergrond (downloaden kan lang duren); de uitvoer is te volgen."""
+    if any(t.get("app") == naam and not t["klaar"] for t in taken.values()):
+        raise Fout("Met deze app is al iets bezig")
+    tid = secrets.token_hex(6)
+    with taken_slot:
+        taken[tid] = {"klaar": False, "fout": None, "gedaan": 0, "totaal": len(stappen), "huidig": "", "aantal": 1,
+                      "start": time.time(), "app": naam, "log": []}
+    def werk():
+        t = taken[tid]
+        try:
+            for args in stappen:
+                t["huidig"] = " ".join(args)
+                p = subprocess.Popen(compose() + ["-p", naam, "-f", os.path.join(app_map(naam), "docker-compose.yml"), *args],
+                                     cwd=app_map(naam), stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
+                for regel in p.stdout:
+                    t["log"] = (t["log"] + [regel.rstrip()])[-300:]
+                if p.wait():
+                    raise Fout((t["log"] or ["Docker gaf een fout"])[-1][:300])
+                t["gedaan"] += 1
+            print(f"Apps: {zelf} {' / '.join(' '.join(a) for a in stappen)} voor {naam}", flush=True)
+        except Fout as f:
+            t["fout"] = str(f)
+        except (OSError, subprocess.SubprocessError):
+            t["fout"] = "Docker kon niet worden gestart"
+        finally:
+            t["klaar"] = True
+    threading.Thread(target=werk, daemon=True).start()
+    return tid
+
+def controleer_compose(map_, tekst):
+    """Laat Docker Compose zelf het bestand controleren voordat er iets verandert."""
+    if not tekst.strip() or len(tekst) > 60000:
+        raise Fout("Plak een compose-bestand")
+    proef = os.path.join(map_, "docker-compose.proef.yml")
+    schrijf(proef, tekst)
+    try:
+        r = subprocess.run(compose() + ["-f", proef, "config", "-q"], cwd=map_, capture_output=True, text=True, timeout=60)
+        if r.returncode:
+            reden = ((r.stderr or r.stdout).strip().splitlines() or ["onbekende fout"])[-1]
+            reden = re.sub(r"^(validating )?\S*docker-compose\.proef\.yml:?\s*", "", reden)   # pad van het proefbestand weglaten
+            raise Fout("Het compose-bestand klopt niet: " + reden[:300])
+        os.replace(proef, os.path.join(map_, "docker-compose.yml"))
+    finally:
+        if os.path.exists(proef):
+            os.remove(proef)
+
+def beheer_apps(actie, d, zelf):
+    if actie == "appdata":
+        return zet_appdata(d)
+    naam = str(d.get("naam", ""))
+    m = app_map(naam)
+    if actie == "installeer":
+        basis = appdata()
+        if not basis or not os.path.ismount(os.path.dirname(basis)):
+            raise Fout("Kies eerst een schijf voor de appdata")
+        if os.path.exists(m):
+            raise Fout("Er is al een app met die naam")
+        os.makedirs(m)
+        try:
+            data = os.path.join(basis, naam)
+            os.makedirs(data, exist_ok=True)
+            schrijf(os.path.join(m, ".env"), f"APPDATA={data}\n")
+            controleer_compose(m, str(d.get("compose", "")))
+        except Exception:
+            shutil.rmtree(m, ignore_errors=True)
+            raise
+        return app_taak(naam, [["up", "-d"]], zelf)
+    if not os.path.isfile(os.path.join(m, "docker-compose.yml")):
+        raise Fout("Deze app bestaat niet (meer)")
+    if actie == "wijzig":
+        controleer_compose(m, str(d.get("compose", "")))
+        return app_taak(naam, [["up", "-d", "--remove-orphans"]], zelf)
+    stappen = {"start": [["up", "-d"]], "stop": [["stop"]], "herstart": [["restart"]],
+               "bijwerken": [["pull"], ["up", "-d"]]}.get(actie)
+    if stappen:
+        return app_taak(naam, stappen, zelf)
+    if actie == "verwijder":
+        if any(t.get("app") == naam and not t["klaar"] for t in taken.values()):
+            raise Fout("Met deze app is al iets bezig")
+        data = lees_env(naam).get("APPDATA", "")
+        ook_data = d.get("data") is True
+        if ook_data and not controleer(zelf, str(d.get("wachtwoord", ""))):
+            time.sleep(2)
+            raise Fout("Het wachtwoord klopt niet")
+        r = dc(naam, "down", tijd=300)
+        if r.returncode:
+            raise Fout("Stoppen is niet gelukt: " + ((r.stderr or r.stdout).strip().splitlines() or [""])[-1][:200])
+        shutil.rmtree(m)
+        basis = appdata()
+        if ook_data and data and basis and os.path.realpath(data).startswith(os.path.realpath(basis) + os.sep):
+            shutil.rmtree(data, ignore_errors=True)
+        print(f"Apps: {zelf} verwijderde {naam}" + (" met appdata" if ook_data else ""), flush=True)
+        return None
+    raise Fout("Onbekende actie")
+
 def beheer_bestanden(actie, d, zelf):
     try:
         if actie == "nieuwemap":
@@ -857,7 +1047,7 @@ def beheer_bestanden(actie, d, zelf):
 BESTANDEN = {"/": ("index.html", "text/html"), "/login": ("login.html", "text/html"),
              "/stijl.css": ("stijl.css", "text/css"), "/app.js": ("app.js", "text/javascript"),
              "/thema.js": ("thema.js", "text/javascript"), "/login.js": ("login.js", "text/javascript"),
-             "/icon.svg": ("icon.svg", "image/svg+xml"), "/bestanden.js": ("bestanden.js", "text/javascript")}
+             "/icon.svg": ("icon.svg", "image/svg+xml"), "/bestanden.js": ("bestanden.js", "text/javascript"), "/apps.js": ("apps.js", "text/javascript")}
 
 class Aanvraag(BaseHTTPRequestHandler):
     server_version, sys_version, timeout = "SetOS", "", 30
@@ -993,11 +1183,30 @@ class Aanvraag(BaseHTTPRequestHandler):
                 return self.antwoord(200, {"schijven": schijvenoverzicht()})
             except Fout as f:
                 return self.antwoord(500, {"fout": str(f)})
+        if pad in ("/api/apps", "/api/apps/compose", "/api/apps/logboek"):
+            if not self.gebruiker():
+                return self.antwoord(401, {"fout": "Niet ingelogd"})
+            naam = urllib.parse.parse_qs(urllib.parse.urlsplit(self.path).query).get("naam", [""])[0]
+            try:
+                if pad == "/api/apps":
+                    basis = appdata()
+                    return self.antwoord(200, {"apps": appslijst(), "appdata": basis, "appdata_ok": bool(basis and os.path.ismount(os.path.dirname(basis))),
+                                               "docker": bool(shutil.which("docker")),
+                                               "schijven": [{"pad": w["abs"], "naam": w["naam"], "vrij": shutil.disk_usage(w["abs"]).free}
+                                                            for w in wortels().values() if w["soort"] == "schijf"]})
+                if pad == "/api/apps/compose":
+                    return self.antwoord(200, {"compose": lees(os.path.join(app_map(naam), "docker-compose.yml"))})
+                r = dc(naam, "logs", "--tail", "200", "--no-color", tijd=30)
+                return self.antwoord(200, {"logboek": (r.stdout + r.stderr)[-60000:]})
+            except Fout as f:
+                return self.antwoord(400, {"fout": str(f)})
+            except (OSError, subprocess.SubprocessError):
+                return self.antwoord(400, {"fout": "Dat kon niet worden gelezen"})
         if pad == "/api/taak":
             if not self.gebruiker():
                 return self.antwoord(401, {"fout": "Niet ingelogd"})
             t = taken.get(urllib.parse.parse_qs(urllib.parse.urlsplit(self.path).query).get("id", [""])[0])
-            return self.antwoord(200, {k: t[k] for k in ("klaar", "fout", "gedaan", "totaal", "huidig", "aantal")}) if t else self.antwoord(404, {"fout": "Onbekende taak"})
+            return self.antwoord(200, {k: t[k] for k in ("klaar", "fout", "gedaan", "totaal", "huidig", "aantal", "log") if k in t}) if t else self.antwoord(404, {"fout": "Onbekende taak"})
         if pad in ("/api/bestanden", "/api/prullenbak", "/api/download"):
             if not self.gebruiker():
                 return self.antwoord(401, {"fout": "Niet ingelogd"})
@@ -1033,6 +1242,27 @@ class Aanvraag(BaseHTTPRequestHandler):
         if self.path == "/api/uitloggen":
             sessies.pop(self.token(), None)
             return self.antwoord(200, {}, extra=[("Set-Cookie", "setos=; Path=/; Max-Age=0")])
+        if self.path.startswith("/api/apps/"):
+            zelf = self.gebruiker()
+            if not zelf:
+                return self.antwoord(401, {"fout": "Niet ingelogd"})
+            try:
+                lengte = int(self.headers.get("Content-Length", 0))
+                if not 0 < lengte <= 65536 or "application/json" not in self.headers.get("Content-Type", ""):
+                    raise ValueError
+                d = json.loads(self.rfile.read(lengte))
+                if not isinstance(d, dict):
+                    raise ValueError
+                with beheer_slot:
+                    tid = beheer_apps(self.path.rsplit("/", 1)[1], d, zelf)
+                return self.antwoord(200, {"taak": tid})
+            except ValueError:
+                return self.antwoord(400, {"fout": "Ongeldige aanvraag"})
+            except Fout as f:
+                return self.antwoord(400, {"fout": str(f)})
+            except (OSError, subprocess.SubprocessError) as f:
+                print("Fout bij", self.path, repr(f), flush=True)
+                return self.antwoord(500, {"fout": "Er ging iets mis op de server. Kijk in het logboek: journalctl -u setos"})
         if self.path == "/api/bestanden/plak":
             zelf = self.gebruiker()
             if not zelf:
