@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.11.4 (2026-12-14)
+- Containers: rijen 1:1 zoals Dock. Kolommen op vaste plekken, zes vaste plekken voor de knoppen (herstarten, start of stop, openen, logs, terminal, meer) met lege plekken zodat alles onder elkaar staat, lettergroottes van Dock, en een stack met alleen een klein label Stack.
+
+## 0.11.3 (2026-12-14)
+- Containers: rijen met kolommen op vaste plekken zoals in Dock (naam, image, looptijd, gezondheid als label, processor en geheugen, knoppen). Containers in een stack staan op naam.
+
+## 0.11.2 (2026-12-14)
+- Containers: één lijst op naam zoals in Dock. De kop "Losse containers" is weg; een stack (app met meerdere containers) staat op zijn plek in de lijst met het label Stack en een blauwe balk.
+
 ## 0.11.1 (2026-12-14)
 - Containers: de dubbele titel in de bovenste regel is weg, App installeren is een blauwe knop bovenin.
 - Dashboard: de hardware (processor, geheugen, temperatuur, systeemschijf) staat weer in losse blokken naast elkaar.
