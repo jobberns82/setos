@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.9.3 (2026-12-14)
+- Containers: een app met maar één container staat nu op één regel, met de pictogrammen van de app en de container samen. Apps met meerdere containers houden hun kop.
+
 ## 0.9.2 (2026-12-14)
 - Dashboard: de bovenkant is compacter (vier kleine metingen in één balk).
 - Dashboard: nieuw blok Diensten met een tegel per dienst, met een zelf geüpload logo (png, jpg, webp, gif of svg, maximaal 300 kB) en de url. Klik op een tegel om de dienst te openen, met het potlood wijzig je naam, url of logo of haal je de tegel weg. De gegevens staan in /var/lib/setos/diensten.json en /var/lib/setos/logos.

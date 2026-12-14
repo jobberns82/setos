@@ -161,7 +161,7 @@ dialog input.ong,dialog textarea.ong{border-color:var(--bad)}
 .ct-kop{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:5px 12px 5px 14px;background:var(--hover);border-bottom:1px solid var(--line)}
 .ct-kopnaam{display:flex;align-items:baseline;gap:10px;min-width:0;flex-wrap:wrap} .ct-kopnaam .klein{font-size:.78rem}
 .pil{font-size:.7rem;font-weight:700;padding:1px 8px;border-radius:999px;background:var(--chip);color:var(--warn)}
-.ct{display:grid;grid-template-columns:14px minmax(0,190px) minmax(0,1fr) 140px 120px auto;align-items:center;gap:10px;padding:3px 12px 3px 14px;min-height:32px;border-top:1px solid var(--line)}
+.ct{display:grid;grid-template-columns:14px minmax(0,150px) minmax(0,1fr) 130px 110px auto;align-items:center;gap:10px;padding:3px 12px 3px 14px;min-height:32px;border-top:1px solid var(--line)}
 .ct-kop+.ct{border-top:0} .ct:hover{background:var(--hover)} .ct.upd{background:color-mix(in srgb,var(--warn) 9%,transparent)}
 .ct-naam{font-weight:600;font-size:.9rem;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .ct-image,.ct-status,.ct-meet{font-size:.78rem;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis} .ct-status{font-size:.82rem} .ct-status.slecht{color:var(--bad)}

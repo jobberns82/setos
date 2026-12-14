@@ -244,6 +244,7 @@
     let nieuw = leeg();
     if (metUpdate && u.bron) { nieuw = ib('code', 'Wat is er nieuw?', null); const a = el('a', 'ib'); a.href = u.bron; a.target = '_blank'; a.rel = 'noopener noreferrer'; a.title = 'Wat is er nieuw?'; a.setAttribute('aria-label', 'Wat is er nieuw?'); a.innerHTML = ICO.code; nieuw = a; }
     const rij = el('div', `ct${metUpdate ? ' upd' : ''}`, stip(c), naam, image, status, meet, el('div', 'ct-acties', nieuw, startStop, herstart, logKnop, term, meer));
+    rij.knoppen = { herstart, term, logKnop };
     return rij;
   }
   function verwijderContainer(c) {
@@ -279,6 +280,16 @@
       const terug = app.terug ? ib('terug', 'Vorige versie terugzetten', () => terugzetten(naam)) : leeg();
       if (klus) [startStop, bijw, bew, meer, terug].forEach((x) => { x.disabled = true; });
       acties.append(terug, open, startStop, bijw, bew, meer);
+    }
+    if (app && lijst.length === 1) {   // één container: de app en de container op één regel
+      const rij = containerRij(lijst[0]);
+      const k = rij.knoppen; const [terug, open, startStop, bijw, bew, meer] = acties.children;
+      rij.querySelector('.ct-naam').textContent = naam;
+      if (heeftUpdate) rij.classList.add('upd');
+      if (klus || fout) { const st = rij.querySelector('.ct-status'); st.textContent = klus ? klus.regel : fout.tekst; st.classList.toggle('slecht', !klus); }
+      if (klus) k.herstart.disabled = k.term.disabled = true;
+      rij.lastChild.replaceChildren(terug, open, startStop, k.herstart, k.logKnop, k.term, bijw, bew, meer);
+      return el('div', 'kaart ctk', rij);
     }
     return el('div', 'kaart ctk', el('div', 'ct-kop', links, acties), ...lijst.map(containerRij));
   }
