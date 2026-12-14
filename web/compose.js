@@ -16,7 +16,7 @@
   }
 
   // Verkenner om een map te kiezen: dezelfde schijven en mappen als in Bestanden
-  function kiesMap(klaar) {
+  function kiesMap(klaar, voorstel) {
     let rel = '';
     let huidig = null;
     const d = el('dialog', 'breed');
@@ -53,6 +53,7 @@
       }
       if (j.wortels) {
         huidig = null;
+        if (voorstel) { const pad = '$' + '{APPDATA}/' + voorstel; lijst.append(rij('appdata', 'Map van deze app', `Op de appdata-schijf: ${pad}`, () => { klaar(pad); d.close(); })); }
         for (const w of j.wortels) lijst.append(rij(w.soort === 'schijf' ? 'schijf' : w.soort === 'shares' ? 'shares' : w.soort === 'appdata' ? 'appdata' : 'home', w.naam, `${maat(w.vrij)} vrij`, () => { rel = w.id; laad(); }));
       } else {
         huidig = j.abs;
@@ -101,7 +102,11 @@
     }
     function genereer() {
       const r = ['services:', ...st.diensten.flatMap(dienstRegels)];
-      for (const [k, w] of Object.entries(st.boven)) r.push(`${sleutel(k)}: ${JSON.stringify(w)}`);
+      // een volume met alleen een naam (geen pad) moet bovenaan ook bestaan
+      const bov = { ...st.boven, volumes: { ...(st.boven.volumes || {}) } };
+      for (const d of st.diensten) for (const v of d.volumes) if ((v[0] || v[1]) && v[0].trim() && !/^(\/|\$\{)/.test(v[0].trim()) && !(v[0].trim() in bov.volumes)) bov.volumes[v[0].trim()] = {};
+      if (!Object.keys(bov.volumes).length) delete bov.volumes;
+      for (const [k, w] of Object.entries(bov)) r.push(`${sleutel(k)}: ${JSON.stringify(w)}`);
       return `${r.join('\n')}\n`;
     }
 
@@ -141,7 +146,7 @@
             if (!v[0] && !v[1]) return;
             const [a, b] = huidig ? mapVelden[i] : [null, null];
             if (!v[0].trim()) slecht(a, 'Kies of typ de map op de server');
-            else if (!/^(\/|\$\{APPDATA\})/.test(v[0].trim())) slecht(a, 'Een map begint met / of met ${APPDATA}');
+            else if (!/^(\/|\$\{APPDATA\})/.test(v[0].trim()) && !/^[A-Za-z0-9][A-Za-z0-9_.-]*$/.test(v[0].trim())) slecht(a, 'Een map begint met / of met ${APPDATA}, of het is de naam van een volume');
             else if (v[0].includes(':')) slecht(a, 'In een pad staat geen dubbele punt');
             if (!v[1].startsWith('/')) slecht(b, 'Het pad in de app begint met /');
             else if (v[1].includes(':')) slecht(b, 'In een pad staat geen dubbele punt');
@@ -178,9 +183,21 @@
       i.addEventListener('input', () => { bij(i.value); status(); });
       return i;
     };
-    const weg = (lijst, i) => knop('Verwijderen', 'knop licht cf-weg', () => { lijst.splice(i, 1); tekenForm(); });
-    const sectie = (titel, uitleg, rijen, nieuwTekst, nieuw) => el('div', 'cf-sectie',
-      el('div', 'cf-kop', el('b', '', titel), el('span', 'klein', uitleg)), ...rijen, knop(nieuwTekst, 'knop licht cf-plus', nieuw));
+    const min = (lijst, i) => {
+      const b = el('button', 'icoknop cf-min'); b.type = 'button'; b.title = 'Verwijderen'; b.setAttribute('aria-label', 'Verwijderen'); b.textContent = '−';
+      b.addEventListener('click', () => { lijst.splice(i, 1); tekenForm(); });
+      return b;
+    };
+    const plus = (titel, klik) => {
+      const b = el('button', 'icoknop cf-plusknop'); b.type = 'button'; b.title = titel; b.setAttribute('aria-label', titel); b.textContent = '+';
+      b.addEventListener('click', klik);
+      return b;
+    };
+    // Kolommen staan in alle drie de lijsten op dezelfde plek: links, midden, smal, knop
+    const sectie = (titel, uitleg, labels, rijen, plusTitel, nieuw) => el('div', 'cf-sectie',
+      el('div', 'cf-sectiekop', el('div', 'cf-kop', el('b', '', titel), el('span', 'klein', uitleg)), plus(plusTitel, nieuw)),
+      ...(rijen.length ? [el('div', 'cf-rij cf-labels', ...labels.map((l, i) => el('span', 'klein', l)), el('span'))] : []), ...rijen);
+    const MAP_ICOON = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7.5A2.5 2.5 0 0 1 5.5 5h3.6a2 2 0 0 1 1.5.7L12 7.3h6.5A2.5 2.5 0 0 1 21 9.8v7.7a2.5 2.5 0 0 1-2.5 2.5h-13A2.5 2.5 0 0 1 3 17.5z"/></svg>';
 
     const naamVeld = o.nieuw ? veld('naam', 'text', 'Naam van de app, bijvoorbeeld jellyfin') : null;
     if (naamVeld) {
@@ -215,31 +232,29 @@
       const poorten = ds.poorten.map((p, i) => {
         const a = inv('Poort op de server', p[0], (w) => { p[0] = w; }, 'numeric');
         const b = inv('Poort in de app', p[1], (w) => { p[1] = w; }, 'numeric');
-        const s = el('select'); s.name = 'protocol'; s.setAttribute('aria-label', 'Protocol');
-        for (const x of ['tcp', 'udp']) { const op = el('option', '', x.toUpperCase()); op.value = x; op.selected = p[2] === x; s.append(op); }
-        s.addEventListener('change', () => { p[2] = s.value; status(); });
+        const sel = el('select'); sel.name = 'protocol'; sel.setAttribute('aria-label', 'Protocol');
+        for (const x of ['tcp', 'udp']) { const op = el('option', '', x.toUpperCase()); op.value = x; op.selected = p[2] === x; sel.append(op); }
+        sel.addEventListener('change', () => { p[2] = sel.value; status(); });
         poortVelden.push([a, b]);
-        return el('div', 'cf-rij cf-poort', a, b, s, weg(ds.poorten, i));
+        return el('div', 'cf-rij', a, b, sel, min(ds.poorten, i));
       });
       const mappen = ds.volumes.map((v, i) => {
-        const a = inv('Map op de server, bijvoorbeeld /mnt/data/films', v[0], (w) => { v[0] = w; });
-        const b = inv('Pad in de app, bijvoorbeeld /media', v[1], (w) => { v[1] = w; });
-        const kies = knop('Kies map', 'knop licht', () => kiesMap((pad) => { v[0] = pad; a.value = pad; status(); }));
-        const app = knop('App-map', 'knop licht', () => {
-          const eind = (v[1].split('/').filter(Boolean).pop() || 'data').replace(/[^A-Za-z0-9_.-]/g, '');
-          v[0] = `\${APPDATA}/${eind}`; a.value = v[0]; status();
-        });
-        app.title = 'Een map voor deze app op de appdata-schijf';
-        const ro = el('input'); ro.type = 'checkbox'; ro.name = 'alleenlezen'; ro.checked = v[2];
+        const a = inv('Map op de server', v[0], (w) => { v[0] = w; });
+        const b = inv('Pad in de app', v[1], (w) => { v[1] = w; });
+        const kies = el('button', 'icoknop cf-kies'); kies.type = 'button'; kies.title = 'Kies een map'; kies.setAttribute('aria-label', 'Kies een map'); kies.innerHTML = MAP_ICOON;   // vaste SVG
+        kies.addEventListener('click', () => kiesMap((pad) => { v[0] = pad; a.value = pad; status(); },
+          (v[1].split('/').filter(Boolean).pop() || 'data').replace(/[^A-Za-z0-9_.-]/g, '') || 'data'));
+        const ro = el('input'); ro.type = 'checkbox'; ro.name = 'alleenlezen'; ro.checked = v[2]; ro.setAttribute('aria-label', 'Alleen lezen');
         ro.addEventListener('change', () => { v[2] = ro.checked; });
         mapVelden.push([a, b]);
-        return el('div', 'cf-blok', a, kies, app, b, el('label', 'vink', ro, 'Alleen lezen'), weg(ds.volumes, i));
+        return el('div', 'cf-rij', el('div', 'cf-pathveld', a, kies), b, el('label', 'cf-lezen', ro), min(ds.volumes, i));
       });
       const env = ds.env.map((e, i) => {
         const a = inv('Naam', e[0], (w) => { e[0] = w; });
         const b = inv('Waarde', e[1], (w) => { e[1] = w; });
         envVelden.push(a);
-        return el('div', 'cf-rij cf-env', a, b, weg(ds.env, i));
+        const wrap = el('div', 'cf-breed', b);
+        return el('div', 'cf-rij', a, wrap, min(ds.env, i));
       });
       const extra = [...new Set([...Object.keys(ds.extra), ...Object.keys(st.boven)]),
         ...(ds.volumesExtra.length ? [`${ds.volumesExtra.length} extra ${ds.volumesExtra.length === 1 ? 'volume' : 'volumes'}`] : []),
@@ -249,9 +264,9 @@
         ...(meer ? [el('div', 'cf-diensten', ...tabKnoppen), el('label', 'cf-veld', el('span', 'klein', 'Naam van de service'), dienstNaamVeld)] : []),
         el('label', 'cf-veld', el('span', 'klein', 'Image'), beeldVeld),
         el('label', 'cf-veld', el('span', 'klein', 'Herstarten'), restart),
-        sectie('Poorten', 'Met welke poort open je de app op deze server?', poorten, 'Poort toevoegen', () => { ds.poorten.push(['', '', 'tcp']); tekenForm(); }),
-        sectie('Mappen', 'Welke map op de server gebruikt de app, en waar ziet de app die?', mappen, 'Map toevoegen', () => { ds.volumes.push(['', '', false, null]); tekenForm(); }),
-        sectie('Variabelen', 'Instellingen van de app, zoals een gebruikersnaam.', env, 'Variabele toevoegen', () => { ds.env.push(['', '']); tekenForm(); }),
+        sectie('Poorten', 'Met welke poort open je de app op deze server?', ['Gastheer', 'Houder', 'Protocol'], poorten, 'Poort toevoegen', () => { ds.poorten.push(['', '', 'tcp']); tekenForm(); }),
+        sectie('Mappen', 'Welke map op de server gebruikt de app, en waar ziet de app die?', ['Gastheer', 'Houder', 'Alleen lezen'], mappen, 'Map toevoegen', () => { ds.volumes.push(['', '', false, null]); tekenForm(); }),
+        sectie('Variabelen', 'Instellingen van de app, zoals een gebruikersnaam.', ['Naam', 'Waarde'], env, 'Variabele toevoegen', () => { ds.env.push(['', '']); tekenForm(); }),
         extra.length ? el('p', 'klein', `Overige instellingen uit het bestand blijven ongewijzigd bewaard: ${extra.join(', ')}. Wijzigen kan in de weergave Compose.`) : '',
         el('div', 'cf-sectie', el('div', 'knoppen cf-links', nieuweService, ...(meer ? [weghalen] : []))),
         nota);

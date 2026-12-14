@@ -1072,7 +1072,9 @@ def compose_naar_formulier(d):
             else:
                 poorten.append([str(p["published"]), str(p["target"]), p.get("protocol", "tcp")])
         for v in s.get("volumes") or []:
-            if v.get("type") != "bind" or not v.get("source") or set(v) - {"type", "source", "target", "read_only", "bind"}:
+            if v.get("type") == "volume" and v.get("source") and not set(v) - {"type", "source", "target", "read_only", "volume"} and not v.get("volume"):
+                mappen.append([v["source"], v["target"], bool(v.get("read_only")), None])   # een volume met alleen een naam
+            elif v.get("type") != "bind" or not v.get("source") or set(v) - {"type", "source", "target", "read_only", "bind"}:
                 mappen_extra.append(v)
             else:
                 mappen.append([v["source"], v["target"], bool(v.get("read_only")), v.get("bind") or None])

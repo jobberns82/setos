@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.8.3 (2026-12-14)
+- Apps: poorten, mappen en variabelen staan in het formulier als tabel, met de kolommen Gastheer en Houder naast elkaar. De knop om een map te kiezen zit in het veld zelf, plus en min staan rechts. Het scherm Map kiezen heeft bovenaan "Map van deze app" voor een map op de appdata-schijf.
+- Een volume met alleen een naam (geen pad) kan in het formulier; het wordt bovenaan het compose-bestand vanzelf aangemaakt.
+
 ## 0.8.2 (2026-12-14)
 - Apps: het formulier opent nu ook een compose-bestand met meerdere services. Elke service krijgt een eigen tab met eigen image, poorten, mappen en variabelen; je kunt services toevoegen en verwijderen. Alles wat het formulier niet kent (zoals depends_on en named volumes) blijft ongewijzigd bewaard.
 - De controle in het formulier kijkt over alle services, bijvoorbeeld naar een poort die twee keer wordt gebruikt.

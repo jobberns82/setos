@@ -124,11 +124,7 @@ a.knop{text-decoration:none;text-align:center;box-sizing:border-box} a.knop.uit{
 .cf-veld{display:flex;flex-direction:column;gap:5px}
 .cf-sectie{display:flex;flex-direction:column;gap:8px;padding-top:14px;border-top:1px solid var(--line)}
 .cf-kop{display:flex;flex-direction:column;gap:1px}
-.cf-rij{display:grid;gap:8px;align-items:center} .cf-rij input,.cf-blok input[type=text]{min-width:0}
-.cf-poort{grid-template-columns:minmax(0,1fr) minmax(0,1fr) 88px auto} .cf-env{grid-template-columns:minmax(0,1fr) minmax(0,1.4fr) auto}
-.cf-blok{display:grid;grid-template-columns:minmax(0,1fr) auto auto;gap:8px;align-items:center;padding:10px;border:1px solid var(--line);border-radius:8px}
-.cf-blok .knop{padding:7px 10px;font-size:.85rem;white-space:nowrap}
-.cf-plus{align-self:flex-start}
+.cf-rij{display:grid;gap:8px;align-items:center}
 .cf-rij .knop{padding:7px 10px;font-size:.85rem;white-space:nowrap}
 dialog input.ong,dialog textarea.ong{border-color:var(--bad)}
 .cf-meld{display:flex;flex-direction:column;gap:4px} .cf-meld:empty{display:none} .cf-let{color:var(--warn)}
@@ -140,7 +136,16 @@ dialog input.ong,dialog textarea.ong{border-color:var(--bad)}
 .cf-item .bico{width:32px;height:32px;flex-shrink:0} .cf-item .bico svg{width:22px;height:22px}
 .cf-leeg{padding:14px}
 .cf-nieuw{display:flex;gap:8px;margin-bottom:12px} .cf-nieuw input{flex:1}
-@media(max-width:640px){.cf-poort{grid-template-columns:1fr 1fr}.cf-env{grid-template-columns:minmax(0,1fr) auto}.cf-env input:first-child{grid-column:1/-1}.cf-blok{grid-template-columns:1fr 1fr}.cf-blok>input{grid-column:1/-1}}
 .deelkeuze{display:flex;flex-direction:column;gap:12px} .deelpad{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px;align-items:center}
 .cf-diensten{display:flex;flex-wrap:wrap;gap:8px} .cf-diensten .knop{padding:7px 14px}
 .cf-links{justify-content:flex-start}
+.cf-sectiekop{display:flex;justify-content:space-between;align-items:flex-start;gap:12px}
+.cf-rij{grid-template-columns:minmax(0,1fr) minmax(0,1fr) 96px 32px} .cf-rij>*{min-width:0}
+.cf-labels{margin-bottom:-2px} .cf-labels span:nth-child(3){text-align:center}
+.cf-breed{grid-column:2 / 4} .cf-breed input{width:100%}
+.cf-pathveld{position:relative} .cf-pathveld input{width:100%;box-sizing:border-box;padding-right:40px}
+.cf-kies{position:absolute;right:4px;top:50%;transform:translateY(-50%);opacity:.7}
+.cf-lezen{display:grid;place-items:center}
+.cf-min,.cf-plusknop{width:32px;height:32px;border:1px solid var(--line);background:var(--btn);color:var(--text);opacity:1;font-size:1.15rem;line-height:1}
+.cf-min:hover,.cf-plusknop:hover{background:var(--hover)}
+@media(max-width:640px){.cf-rij{grid-template-columns:minmax(0,1fr) minmax(0,1fr) 32px}.cf-rij>.cf-lezen,.cf-rij>select{grid-column:1 / 3;justify-self:start}.cf-labels{display:none}.cf-breed{grid-column:2}}
