@@ -326,7 +326,7 @@ DATA_FS = {"ext4": "ext4", "xfs": "xfs", "btrfs": "btrfs", "exfat": "exfat", "vf
 SAMENGESTELD = {"LVM2_member", "linux_raid_member", "crypto_LUKS", "zfs_member", "bcache"}
 FSTAB = "/etc/fstab"
 MERK = "# SetOS"
-VELDEN = "NAME,PATH,TYPE,SIZE,MODEL,SERIAL,WWN,TRAN,RM,RO,FSTYPE,LABEL,UUID,MOUNTPOINTS,FSUSED,FSSIZE,PTUUID"
+VELDEN = "NAME,PATH,TYPE,SIZE,MODEL,SERIAL,WWN,TRAN,RM,RO,FSTYPE,LABEL,UUID,MOUNTPOINTS,FSUSED,FSSIZE,PTUUID,PARTUUID"
 
 def is_schijf(b):
     return b["type"] == "disk" and not b["name"].startswith(("zram", "ram"))
@@ -367,10 +367,19 @@ def door_setos():
     r = fstab()
     return {v[1] for i, regel in enumerate(r) if (v := fstab_velden(regel)) and i and r[i - 1].startswith(MERK)}
 
-def in_fstab(mp=None, uuid=None, pad=None):
+def bronnen(x):
+    """Alle manieren waarop /etc/fstab naar dit deel kan verwijzen."""
+    namen = {x["path"]}
+    for sleutel, veld, map_ in (("UUID", "uuid", "by-uuid"), ("LABEL", "label", "by-label"), ("PARTUUID", "partuuid", "by-partuuid")):
+        if x.get(veld):
+            namen |= {f"{sleutel}={x[veld]}", f'{sleutel}="{x[veld]}"', f"/dev/disk/{map_}/{x[veld]}"}
+    return namen
+
+def in_fstab(mp=None, deel=None):
+    namen = bronnen(deel) if deel else set()
     for regel in fstab():
         v = fstab_velden(regel)
-        if v and (v[1] == mp or (uuid and v[0] in (f"UUID={uuid}", f"/dev/disk/by-uuid/{uuid}")) or (pad and v[0] == pad)):
+        if v and (v[1] == mp or v[0] in namen):
             return True
     return False
 
@@ -398,6 +407,8 @@ def schijfstaat(d):
         reden = "Onderdeel van LVM, RAID of versleuteling. Dat beheert SetOS niet."
     elif d.get("ro"):
         reden = "Deze schijf is alleen-lezen."
+    elif not d.get("size"):
+        reden = "Geen schijf of kaart gevonden."
     else:
         reden = ""
     return reden, mt
@@ -430,8 +441,9 @@ def zoek(d):
             return b
     raise Fout("Deze schijf is niet meer aanwezig. Vernieuw de pagina.")
 
-def koppel_aan(uuid, fstype, mp):
-    if in_fstab(mp=mp) or in_fstab(uuid=uuid):
+def koppel_aan(deel, fstype, mp):
+    uuid = deel["uuid"]
+    if in_fstab(mp=mp, deel=deel):
         raise Fout("Deze schijf of map staat al in /etc/fstab")
     if os.path.ismount(mp) or os.path.islink(mp) or (os.path.isdir(mp) and os.listdir(mp)) or (os.path.exists(mp) and not os.path.isdir(mp)):
         raise Fout(f"De map {mp} bestaat al en is niet leeg")
@@ -470,7 +482,7 @@ def beheer_schijven(actie, d, zelf):
             raise Fout("Gebruik letters, cijfers, - of _ (geen spaties, max 16 tekens)")
         if mp or x.get("fstype") not in DATA_FS or not x.get("uuid"):
             raise Fout("Dit deel kan niet worden aangekoppeld")
-        koppel_aan(x["uuid"], x["fstype"], f"/mnt/{naam}")
+        koppel_aan(x, x["fstype"], f"/mnt/{naam}")
         print(f"Schijven: {zelf} koppelde {x['path']} aan op /mnt/{naam}", flush=True)
     elif actie == "ontkoppel":
         if not mp or not vrij_pad(mp):
@@ -500,6 +512,11 @@ def beheer_schijven(actie, d, zelf):
         mp = f"/mnt/{label}"
         if in_fstab(mp=mp) or os.path.ismount(mp) or (os.path.isdir(mp) and os.listdir(mp)):
             raise Fout(f"De map {mp} is al in gebruik, kies een andere naam")
+        setos = door_setos()
+        for regel in fstab():
+            v = fstab_velden(regel)
+            if v and v[1] not in setos and any(v[0] in bronnen(x) for x in alles(b)):
+                raise Fout(f"Deze schijf staat in /etc/fstab ({v[1]}) maar is niet door SetOS toegevoegd. Haal die regel eerst zelf weg.")
         if not controleer(zelf, str(d.get("wachtwoord", ""))):
             time.sleep(2)
             raise Fout("Het wachtwoord klopt niet")
@@ -519,7 +536,8 @@ def beheer_schijven(actie, d, zelf):
         deel = None
         for _ in range(20):
             kind = next((k for k in blokken() if k["name"] == b["name"]), {}).get("children") or []
-            if kind and os.path.exists(kind[0]["path"]):
+            # precies één nieuwe partitie die (bijna) de hele schijf beslaat, anders niet formatteren
+            if len(kind) == 1 and kind[0]["size"] >= b["size"] - 16 * 2**20 and os.path.exists(kind[0]["path"]):
                 deel = kind[0]["path"]
                 break
             time.sleep(0.5)
@@ -530,7 +548,7 @@ def beheer_schijven(actie, d, zelf):
         uuid = subprocess.run(["blkid", "-s", "UUID", "-o", "value", deel], capture_output=True, text=True, timeout=30).stdout.strip()
         if not uuid:
             raise Fout("De schijf is geformatteerd, maar aankoppelen lukte niet. Probeer het via Aankoppelen.")
-        koppel_aan(uuid, "ext4", mp)
+        koppel_aan({"path": deel, "uuid": uuid, "label": label}, "ext4", mp)
         print(f"Schijven: {b['path']} geformatteerd als ext4 en aangekoppeld op {mp}", flush=True)
     else:
         raise Fout("Onbekende actie")

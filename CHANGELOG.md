@@ -1,6 +1,9 @@
 # Changelog
 
 ## 0.4.1 (2026-12-14)
+- Schijven: weigert formatteren en aankoppelen als /etc/fstab al een eigen regel voor de schijf heeft (ook via LABEL of PARTUUID).
+- Schijven: na het opnieuw indelen wordt gecontroleerd dat de nieuwe partitie de hele schijf beslaat.
+- Schijven: een kaartlezer zonder kaart wordt geblokkeerd. Betere weergave op de telefoon.
 - Schijven: elke schijf staat dicht en klapt open met de pijl of een klik op de regel.
 
 ## 0.4.0 (2026-12-14)
