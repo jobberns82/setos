@@ -1,6 +1,6 @@
 # SetOS
 
-Visueel beheerpaneel voor een Debian 13-server. Versie 0.2.0: inloggen, dashboard en gebruikersbeheer.
+Visueel beheerpaneel voor een Debian 13-server. Versie 0.3.0: inloggen, dashboard, gebruikers en netwerkshares.
 
 ## Installeren
 ```

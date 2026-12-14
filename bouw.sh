@@ -17,7 +17,7 @@ Package: setos
 Version: $V
 Architecture: all
 Maintainer: jobberns82
-Depends: python3, python3-pam, systemd
+Depends: python3, python3-pam, systemd, samba
 Description: SetOS, visueel beheerpaneel voor Debian
 EIND
 echo /etc/pam.d/setos > "$T/DEBIAN/conffiles"
@@ -36,6 +36,11 @@ cat > "$T/DEBIAN/prerm" <<'EIND'
 set -e
 if [ "$1" = remove ] && [ -d /run/systemd/system ]; then
   systemctl disable --now setos
+fi
+# de shares van SetOS stoppen mee; de mappen en bestanden blijven staan
+if [ "$1" = remove ] && [ -f /etc/samba/smb.conf ]; then
+  sed -i '\|^include = /etc/samba/setos.conf$|d' /etc/samba/smb.conf
+  smbcontrol all reload-config >/dev/null 2>&1 || true
 fi
 EIND
 chmod 755 "$T/DEBIAN/postinst" "$T/DEBIAN/prerm"

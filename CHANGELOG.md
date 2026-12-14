@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.3.0 (2026-12-14)
+- Shares (Samba): aanmaken, toegang per gebruiker, niet meer delen, persoonlijke mappen aan of uit (standaard uit).
+
 ## 0.2.0 (2026-12-14)
 - Gebruikers: aanmaken, wachtwoord wijzigen, beheer aan of uit, verwijderen (persoonlijke map blijft).
 

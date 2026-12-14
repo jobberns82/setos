@@ -73,17 +73,17 @@ function venster(titel, inhoud, actie, gevaar) {
   f.addEventListener('submit', async (e) => {
     e.preventDefault(); ok.disabled = true; fout.textContent = '';
     try {
-      const data = Object.fromEntries([...f.querySelectorAll('input')].map((i) => [i.name, i.type === 'checkbox' ? i.checked : i.value]));
+      const data = Object.fromEntries([...f.querySelectorAll('input, select')].map((i) => [i.name, i.type === 'checkbox' ? i.checked : i.value]));
       await actie.doe(data);
-      d.close(); await haalGebruikers();
+      d.close(); await (location.hash === '#shares' ? haalShares() : haalGebruikers());
     } catch (er) { fout.textContent = er.message; }
     ok.disabled = false;
   });
   d.append(f); d.addEventListener('close', () => d.remove());
   document.body.append(d); d.showModal();
 }
-async function stuur(actie, data) {
-  const r = await fetch(`/api/gebruikers/${actie}`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(data) });
+async function stuur(actie, data, deel = 'gebruikers') {
+  const r = await fetch(`/api/${deel}/${actie}`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(data) });
   if (r.status === 401) return location.replace('/login');
   if (!r.ok) throw new Error((await r.json().catch(() => ({}))).fout || 'Dat is niet gelukt');
 }
@@ -125,6 +125,48 @@ async function haalGebruikers() {
   if (r.ok) { lijst = await r.json(); teken(); }
 }
 
+let delen;
+const nieuweShare = () => venster('Nieuwe share', [veld('share', 'text', 'Naam, bijvoorbeeld Films'), el('p', 'klein', 'De map komt in /srv/setos. Daarna kies je wie erbij mag.')],
+  { tekst: 'Aanmaken', doe: (d) => stuur('nieuw', { naam: d.share }, 'shares') });
+function rechtenVenster(sh) {
+  const rijen = delen.gebruikers.map((g) => {
+    const keuze = el('select');
+    keuze.name = g.naam; keuze.setAttribute('aria-label', `Toegang voor ${g.naam}`);
+    for (const [waarde, tekst] of [['geen', 'Geen toegang'], ['lezen', 'Lezen'], ['schrijven', 'Lezen en schrijven']]) {
+      const o = el('option', '', tekst); o.value = waarde; o.selected = (sh.rechten[g.naam] || 'geen') === waarde; keuze.append(o);
+    }
+    return el('div', 'recht', el('div', 'wie', el('b', '', g.naam), g.smb ? '' : el('span', 'klein waarschuw', 'Stel eerst opnieuw een wachtwoord in')), keuze);
+  });
+  venster(`Toegang tot ${sh.naam}`, rijen, { tekst: 'Opslaan', doe: (d) => stuur('rechten', { naam: sh.naam, rechten: d }, 'shares') });
+}
+const stopShare = (sh) => venster(`${sh.naam} niet meer delen`, [el('p', 'klein', `De map ${sh.map} en de bestanden daarin blijven staan.`)],
+  { tekst: 'Niet meer delen', doe: () => stuur('verwijder', { naam: sh.naam }, 'shares') }, true);
+const thuisMappen = () => venster(delen.thuis ? 'Persoonlijke mappen niet meer delen' : 'Persoonlijke mappen delen',
+  [el('p', 'klein', delen.thuis ? 'Niemand kan zijn persoonlijke map dan nog via het netwerk openen.' : 'Elke gebruiker kan zijn eigen persoonlijke map via het netwerk lezen.')],
+  { tekst: 'Bevestigen', doe: () => stuur('thuis', { aan: !delen.thuis }, 'shares') });
+
+function shares() {
+  if (!delen) return [el('div', 'kaart', el('div', 'klein', 'Laden…'))];
+  if (!delen.samba) return [el('div', 'kaart', el('div', 'klein', 'Samba is niet geïnstalleerd op deze server.'))];
+  const rijen = delen.shares.map((sh) => {
+    const wie = Object.entries(sh.rechten).map(([n, r]) => `${n} (${r})`).join(', ');
+    return el('div', 'persoon',
+      el('div', 'avatar', sh.naam[0].toUpperCase()),
+      el('div', 'wie', el('b', '', sh.naam), el('span', 'klein', `\\\\${location.hostname}\\${sh.naam} · ${wie || 'niemand heeft toegang'}`)),
+      el('span', wie ? 'rol beheerder' : 'rol', wie ? 'Gedeeld' : 'Dicht'),
+      el('div', 'acties twee', knop('Toegang', 'knop licht', () => rechtenVenster(sh)), knop('Niet meer delen', 'knop licht rood', () => stopShare(sh))));
+  });
+  return [el('div', 'balkje', el('span', 'klein', `${rijen.length} ${rijen.length === 1 ? 'share' : 'shares'}`), knop('Nieuwe share', 'knop', nieuweShare)),
+    el('div', 'kaart', ...(rijen.length ? rijen : [el('div', 'klein', 'Nog geen shares')])),
+    el('div', 'kaart los', el('div', 'wie', el('b', '', 'Persoonlijke mappen'), el('span', 'klein', delen.thuis ? 'Gedeeld: ieder alleen zijn eigen map, alleen lezen' : 'Niet gedeeld')),
+      knop(delen.thuis ? 'Uitzetten' : 'Aanzetten', 'knop licht', thuisMappen))];
+}
+async function haalShares() {
+  const r = await fetch('/api/shares');
+  if (r.status === 401) return location.replace('/login');
+  if (r.ok) { delen = await r.json(); teken(); }
+}
+
 function teken() {
   const links = [...document.querySelectorAll('aside .nav a')];
   const actief = links.find((a) => a.hash === location.hash) || links[0];
@@ -139,7 +181,7 @@ function teken() {
   $('#teller').hidden = !gegevens.updates;
   $('button.uit span').textContent = `Uitloggen (${gegevens.gebruiker})`;
   const pagina = actief.hash;
-  $('#inhoud').replaceChildren(...(actief === links[0] ? dashboard(gegevens) : pagina === '#gebruikers' ? gebruikers() : [el('div', 'kaart', el('h2', '', naam), el('div', 'klein', 'Dit onderdeel volgt in een latere fase.'))]));
+  $('#inhoud').replaceChildren(...(actief === links[0] ? dashboard(gegevens) : pagina === '#gebruikers' ? gebruikers() : pagina === '#shares' ? shares() : [el('div', 'kaart', el('h2', '', naam), el('div', 'klein', 'Dit onderdeel volgt in een latere fase.'))]));
 }
 
 async function haal() {
@@ -151,11 +193,12 @@ async function haal() {
   } catch { $('#sub').textContent = 'Geen verbinding met de server'; }
 }
 
-addEventListener('hashchange', () => { $('.app').classList.remove('open'); teken(); if (location.hash === '#gebruikers') haalGebruikers(); });
+addEventListener('hashchange', () => { $('.app').classList.remove('open'); teken(); if (location.hash === '#gebruikers') haalGebruikers(); if (location.hash === '#shares') haalShares(); });
 $('.menuknop').addEventListener('click', (e) => { e.stopPropagation(); $('.app').classList.toggle('open'); });
 $('.hoofd').addEventListener('click', () => $('.app').classList.remove('open'));
 $('button.uit').addEventListener('click', async () => { await fetch('/api/uitloggen', { method: 'POST' }); location.replace('/login'); });
 addEventListener('visibilitychange', haal);
 haal();
 if (location.hash === '#gebruikers') haalGebruikers();
+if (location.hash === '#shares') haalShares();
 setInterval(haal, 3000);

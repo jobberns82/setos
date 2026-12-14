@@ -185,6 +185,7 @@ def beheer(actie, d, zelf):
             raise Fout("Je kunt jezelf niet verwijderen")
         if shutil.which("smbpasswd"):
             subprocess.run(["smbpasswd", "-x", naam], capture_output=True, timeout=30)
+        vergeet_in_shares(naam)   # een nieuwe gebruiker met dezelfde naam erft niets
         voer("userdel", naam)   # de persoonlijke map blijft bewaard
     else:
         raise Fout("Onbekende actie")
@@ -192,6 +193,115 @@ def beheer(actie, d, zelf):
         with slot:
             for t in [t for t, s in sessies.items() if s[0] == naam]:
                 sessies.pop(t, None)
+
+SHARE_NAAM = re.compile(r"[A-Za-z0-9][A-Za-z0-9_-]{0,30}")
+SHARE_MAP = "/srv/setos"
+SHARE_DB = "/var/lib/setos/shares.json"
+SMB_EXTRA = "/etc/samba/setos.conf"
+SMB_HOOFD = "/etc/samba/smb.conf"
+EIGENAAR = "setos-data"   # alle bestanden in de shares; Samba bepaalt wie erbij mag
+
+def lees_shares():
+    try:
+        with open(SHARE_DB) as f:
+            return json.load(f)
+    except OSError:
+        return {"thuis": False, "shares": {}}
+
+def smb_tekst(db):
+    t = ["# Beheerd door SetOS, wijzigingen hier worden overschreven",
+         "[homes]", f"   available = {'yes' if db['thuis'] else 'no'}", "   read only = yes", "   valid users = %S"]
+    for naam, rechten in sorted(db["shares"].items()):
+        mag = sorted(rechten)
+        schrijft = [g for g in mag if rechten[g] == "schrijven"]
+        t += ["", f"[{naam}]", f"   path = {SHARE_MAP}/{naam}",
+              # zonder namen zou Samba iedereen toelaten, dus dan staat de share uit
+              f"   available = {'yes' if mag else 'no'}", f"   valid users = {' '.join(mag)}",
+              "   read only = yes", f"   write list = {' '.join(schrijft)}", "   guest ok = no",
+              f"   force user = {EIGENAAR}", f"   force group = {EIGENAAR}",
+              "   create mask = 0660", "   directory mask = 0770"]
+    return "\n".join(t) + "\n"
+
+def schrijf(pad, tekst):
+    with open(pad + ".nieuw", "w") as f:
+        f.write(tekst)
+    os.replace(pad + ".nieuw", pad)
+
+def bewaar_shares(db):
+    if not shutil.which("smbd"):
+        raise Fout("Samba is niet geïnstalleerd")
+    os.makedirs(os.path.dirname(SHARE_DB), exist_ok=True)
+    schrijf(SMB_EXTRA, smb_tekst(db))
+    with open(SMB_HOOFD) as f:
+        hoofd = f.read()
+    if f"include = {SMB_EXTRA}" not in hoofd:
+        schrijf(SMB_HOOFD, hoofd.rstrip("\n") + f"\n\ninclude = {SMB_EXTRA}\n")
+    voer("testparm", "-s")
+    schrijf(SHARE_DB, json.dumps(db))
+    subprocess.run(["smbcontrol", "all", "reload-config"], capture_output=True, timeout=30)
+
+def smb_gebruikers():
+    try:
+        r = subprocess.run(["pdbedit", "-L"], capture_output=True, text=True, timeout=15)
+    except (OSError, subprocess.SubprocessError):
+        return set()
+    return {regel.split(":")[0] for regel in r.stdout.splitlines()}
+
+def bestaande_secties():
+    r = subprocess.run(["testparm", "-s"], capture_output=True, text=True, timeout=15)
+    return {m.lower() for m in re.findall(r"^\[(.+)\]$", r.stdout, re.M)}
+
+def shareoverzicht():
+    db, klaar = lees_shares(), smb_gebruikers()
+    return {"samba": bool(shutil.which("smbd")), "thuis": db["thuis"],
+            "shares": [{"naam": n, "map": f"{SHARE_MAP}/{n}", "rechten": r} for n, r in sorted(db["shares"].items(), key=lambda x: x[0].lower())],
+            "gebruikers": [{"naam": u.pw_name, "smb": u.pw_name in klaar} for u in sorted(gewone_gebruikers(), key=lambda u: u.pw_name)]}
+
+def beheer_shares(actie, d):
+    db = lees_shares()
+    if actie == "thuis":
+        db["thuis"] = d.get("aan") is True
+        return bewaar_shares(db)
+    naam = str(d.get("naam", ""))
+    if not SHARE_NAAM.fullmatch(naam):
+        raise Fout("Gebruik letters, cijfers, - of _ (geen spaties)")
+    if actie == "nieuw":
+        if not shutil.which("smbd"):
+            raise Fout("Samba is niet geïnstalleerd")
+        bezet = {n.lower() for n in db["shares"]} | bestaande_secties() | {"global", "homes", "printers"} | {u.pw_name.lower() for u in pwd.getpwall()}
+        if naam.lower() in bezet:
+            raise Fout("Die naam is al in gebruik")
+        try:
+            pwd.getpwnam(EIGENAAR)
+        except KeyError:
+            voer("useradd", "--system", "--user-group", "--no-create-home", "--shell", "/usr/sbin/nologin", EIGENAAR)
+        pad = f"{SHARE_MAP}/{naam}"
+        if os.path.islink(pad):
+            raise Fout("Die map is een verwijzing en kan niet gedeeld worden")
+        os.makedirs(pad, exist_ok=True)
+        shutil.chown(pad, EIGENAAR, EIGENAAR)
+        os.chmod(pad, 0o770)
+        db["shares"][naam] = {}
+    elif naam not in db["shares"]:
+        raise Fout("Deze share bestaat niet")
+    elif actie == "rechten":
+        rechten = d.get("rechten")
+        mensen = {u.pw_name for u in gewone_gebruikers()}
+        if not isinstance(rechten, dict) or any(g not in mensen or r not in ("geen", "lezen", "schrijven") for g, r in rechten.items()):
+            raise Fout("Ongeldige rechten")
+        db["shares"][naam] = {g: r for g, r in rechten.items() if r != "geen"}
+    elif actie == "verwijder":
+        del db["shares"][naam]   # de map en de bestanden blijven staan
+    else:
+        raise Fout("Onbekende actie")
+    bewaar_shares(db)
+
+def vergeet_in_shares(naam):
+    db = lees_shares()
+    if any(naam in r for r in db["shares"].values()):
+        for r in db["shares"].values():
+            r.pop(naam, None)
+        bewaar_shares(db)
 
 BESTANDEN = {"/": ("index.html", "text/html"), "/login": ("login.html", "text/html"),
              "/stijl.css": ("stijl.css", "text/css"), "/app.js": ("app.js", "text/javascript"),
@@ -256,6 +366,10 @@ class Aanvraag(BaseHTTPRequestHandler):
             if not naam:
                 return self.antwoord(401, {"fout": "Niet ingelogd"})
             return self.antwoord(200, {"gebruikers": gebruikerslijst(), "zelf": naam})
+        if pad == "/api/shares":
+            if not self.gebruiker():
+                return self.antwoord(401, {"fout": "Niet ingelogd"})
+            return self.antwoord(200, shareoverzicht())
         if pad == "/" and not self.gebruiker():
             return self.antwoord(302, extra=[("Location", "/login")])
         if pad in BESTANDEN:
@@ -273,13 +387,13 @@ class Aanvraag(BaseHTTPRequestHandler):
         if self.path == "/api/uitloggen":
             sessies.pop(self.token(), None)
             return self.antwoord(200, {}, extra=[("Set-Cookie", "setos=; Path=/; Max-Age=0")])
-        if self.path.startswith("/api/gebruikers/"):
+        if self.path.startswith(("/api/gebruikers/", "/api/shares/")):
             zelf = self.gebruiker()
             if not zelf:
                 return self.antwoord(401, {"fout": "Niet ingelogd"})
             try:
                 lengte = int(self.headers.get("Content-Length", 0))
-                if not 0 < lengte <= 4096 or "application/json" not in self.headers.get("Content-Type", ""):
+                if not 0 < lengte <= 65536 or "application/json" not in self.headers.get("Content-Type", ""):
                     raise ValueError
                 d = json.loads(self.rfile.read(lengte))
                 if not isinstance(d, dict):
@@ -288,7 +402,8 @@ class Aanvraag(BaseHTTPRequestHandler):
                 return self.antwoord(400, {"fout": "Ongeldige aanvraag"})
             try:
                 with beheer_slot:
-                    beheer(self.path.rsplit("/", 1)[1], d, zelf)
+                    _, _, deel, actie = self.path.split("/", 3)
+                    beheer_shares(actie, d) if deel == "shares" else beheer(actie, d, zelf)
             except Fout as f:
                 return self.antwoord(400, {"fout": str(f)})
             return self.antwoord(200, {})
