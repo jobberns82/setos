@@ -118,3 +118,26 @@ dialog.breed[open]>.knoppen{margin-top:14px}
 .balkje.ruimte{margin-top:14px} .balkje .knoppen{display:flex;gap:8px}
 a.knop{text-decoration:none;text-align:center;box-sizing:border-box} a.knop.uit{opacity:.4;pointer-events:none}
 #inhoud>.kaart.los:first-child{margin-top:0}
+.cf-hoofd{display:flex;flex-direction:column;gap:14px;margin-top:14px}
+.cf-tabs{display:flex;gap:8px} .cf-tabs .knop{padding:7px 16px}
+.cf-inhoud{display:flex;flex-direction:column;gap:16px}
+.cf-veld{display:flex;flex-direction:column;gap:5px}
+.cf-sectie{display:flex;flex-direction:column;gap:8px;padding-top:14px;border-top:1px solid var(--line)}
+.cf-kop{display:flex;flex-direction:column;gap:1px}
+.cf-rij{display:grid;gap:8px;align-items:center} .cf-rij input,.cf-blok input[type=text]{min-width:0}
+.cf-poort{grid-template-columns:minmax(0,1fr) minmax(0,1fr) 88px auto} .cf-env{grid-template-columns:minmax(0,1fr) minmax(0,1.4fr) auto}
+.cf-blok{display:grid;grid-template-columns:minmax(0,1fr) auto auto;gap:8px;align-items:center;padding:10px;border:1px solid var(--line);border-radius:8px}
+.cf-blok .knop{padding:7px 10px;font-size:.85rem;white-space:nowrap}
+.cf-plus{align-self:flex-start}
+.cf-rij .knop{padding:7px 10px;font-size:.85rem;white-space:nowrap}
+dialog input.ong,dialog textarea.ong{border-color:var(--bad)}
+.cf-meld{display:flex;flex-direction:column;gap:4px} .cf-meld:empty{display:none} .cf-let{color:var(--warn)}
+.cf-controle{display:flex}
+.cf-pad{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;margin:10px 0;overflow-wrap:anywhere}
+.cf-lijst{display:flex;flex-direction:column;max-height:46vh;overflow:auto;border:1px solid var(--line);border-radius:8px;margin-bottom:10px}
+.cf-item{display:flex;align-items:center;gap:10px;padding:8px 12px;border:0;border-top:1px solid var(--line);background:none;color:var(--text);font:inherit;text-align:left;cursor:pointer}
+.cf-item:first-child{border-top:0} .cf-item:hover,.cf-item:focus-visible{background:var(--hover);outline:0}
+.cf-item .bico{width:32px;height:32px;flex-shrink:0} .cf-item .bico svg{width:22px;height:22px}
+.cf-leeg{padding:14px}
+.cf-nieuw{display:flex;gap:8px;margin-bottom:12px} .cf-nieuw input{flex:1}
+@media(max-width:640px){.cf-poort{grid-template-columns:1fr 1fr}.cf-env{grid-template-columns:minmax(0,1fr) auto}.cf-env input:first-child{grid-column:1/-1}.cf-blok{grid-template-columns:1fr 1fr}.cf-blok>input{grid-column:1/-1}}

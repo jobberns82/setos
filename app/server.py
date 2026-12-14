@@ -1,6 +1,6 @@
 #!/usr/bin/python3
 """SetOS: beheerpaneel voor Debian. Alleen de standaardbibliotheek en python3-pam."""
-import grp, hashlib, urllib.parse, ipaddress, json, os, pwd, re, secrets, shutil, socket, subprocess, threading, time
+import grp, hashlib, tempfile, urllib.parse, ipaddress, json, os, pwd, re, secrets, shutil, socket, subprocess, threading, time
 from http import cookies
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import PAM   # uit het Debian-pakket python3-pam
@@ -608,7 +608,7 @@ def maplijst(rel):
         for sleutel, w in wortels().items():
             try:
                 t = shutil.disk_usage(w["abs"])
-                uit.append({"id": sleutel, "naam": w["naam"], "soort": w["soort"], "vrij": t.free, "totaal": t.total})
+                uit.append({"id": sleutel, "naam": w["naam"], "soort": w["soort"], "vrij": t.free, "totaal": t.total, "abs": w["abs"]})
             except OSError:
                 pass
         return {"wortels": uit, "bak": len(baklijst())}
@@ -626,7 +626,7 @@ def maplijst(rel):
             except OSError:
                 items.append({"naam": e.name, "map": False, "grootte": None, "gewijzigd": None})
     t = shutil.disk_usage(pad)
-    return {"items": items, "vrij": t.free, "totaal": t.total}
+    return {"items": items, "vrij": t.free, "totaal": t.total, "abs": pad}
 
 def baklijst():
     uit = []
@@ -925,6 +925,11 @@ def app_taak(naam, stappen, zelf):
     threading.Thread(target=werk, daemon=True).start()
     return tid
 
+def compose_fout(r):
+    reden = ((r.stderr or r.stdout).strip().splitlines() or ["onbekende fout"])[-1]
+    reden = re.sub(r"^(validating )?\S*docker-compose\.proef\.yml:?\s*", "", reden)   # pad van het proefbestand weglaten
+    return "Het compose-bestand klopt niet: " + reden[:300]
+
 def controleer_compose(map_, tekst):
     """Laat Docker Compose zelf het bestand controleren voordat er iets verandert."""
     if not tekst.strip() or len(tekst) > 60000:
@@ -934,17 +939,131 @@ def controleer_compose(map_, tekst):
     try:
         r = subprocess.run(compose() + ["-f", proef, "config", "-q"], cwd=map_, capture_output=True, text=True, timeout=60)
         if r.returncode:
-            reden = ((r.stderr or r.stdout).strip().splitlines() or ["onbekende fout"])[-1]
-            reden = re.sub(r"^(validating )?\S*docker-compose\.proef\.yml:?\s*", "", reden)   # pad van het proefbestand weglaten
-            raise Fout("Het compose-bestand klopt niet: " + reden[:300])
+            raise Fout(compose_fout(r))
         os.replace(proef, os.path.join(map_, "docker-compose.yml"))
     finally:
         if os.path.exists(proef):
             os.remove(proef)
 
+SENTINEL = "/__SETOS_APPDATA__"   # staat in de proefrun op de plek van ${APPDATA}
+
+def lees_compose(tekst):
+    """Docker Compose zelf zet het bestand om naar JSON (zo hoeft SetOS geen YAML te kunnen lezen)."""
+    if not tekst.strip() or len(tekst) > 60000:
+        raise Fout("Vul een compose-bestand in")
+    tmp = tempfile.mkdtemp(prefix="setos-")
+    try:
+        p = os.path.join(tmp, "docker-compose.proef.yml")
+        schrijf(p, tekst)
+        r = subprocess.run(compose() + ["-f", p, "config", "--format", "json"], cwd=tmp, capture_output=True, text=True,
+                           timeout=60, env={**os.environ, "APPDATA": SENTINEL})
+        if r.returncode:
+            raise Fout(compose_fout(r))
+        try:
+            return json.loads(r.stdout)
+        except ValueError:
+            raise Fout("Het compose-bestand kon niet worden gelezen")
+    finally:
+        shutil.rmtree(tmp, ignore_errors=True)
+
+def poort_bezet(poort, proto):
+    s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM if proto == "udp" else socket.SOCK_STREAM)
+    try:
+        s.bind(("0.0.0.0", poort))
+        return False
+    except OSError:
+        return True
+    finally:
+        s.close()
+
+def valideer_compose(d):
+    """Controle voor het installeren: de syntax (Docker Compose), poorten en mappen. Fouten blokkeren, waarschuwingen niet."""
+    fouten, waarsch = [], []
+    naam = str(d.get("naam", ""))
+    if d.get("nieuw") is True and APP_NAAM.fullmatch(naam) and os.path.exists(os.path.join(APPS_MAP, naam)):
+        fouten.append("Er is al een app met die naam")
+    try:
+        cfg = lees_compose(str(d.get("compose", "")))
+    except Fout as f:
+        return {"fouten": fouten + [str(f)], "waarschuwingen": waarsch}
+    diensten = cfg.get("services") or {}
+    if not diensten:
+        fouten.append("Er staat geen service in het bestand")
+    eigen = set()
+    if APP_NAAM.fullmatch(naam) and d.get("nieuw") is not True:
+        eigen = {p for a in appslijst() if a["naam"] == naam for p in a["poorten"]}
+    gezien = set()
+    for dienst, s in diensten.items():
+        for p in s.get("ports") or []:
+            try:
+                poort = int(p.get("published") or 0)
+            except (TypeError, ValueError):
+                continue   # een bereik, dat slaan we over
+            proto = p.get("protocol", "tcp")
+            if not poort:
+                continue
+            if (poort, proto) in gezien:
+                fouten.append(f"Poort {poort} staat twee keer in het bestand")
+                continue
+            gezien.add((poort, proto))
+            if not (poort in eigen and proto == "tcp") and poort_bezet(poort, proto):
+                fouten.append(f"Poort {poort} is al in gebruik op deze server")
+        for v in s.get("volumes") or []:
+            bron = str(v.get("source", ""))
+            if v.get("type") == "bind" and bron and not bron.startswith(SENTINEL) and not os.path.exists(bron):
+                waarsch.append(f"De map {bron} bestaat niet. Docker maakt hem dan zelf aan, als root.")
+    return {"fouten": fouten, "waarschuwingen": waarsch}
+
+def compose_naar_formulier(d):
+    """Vertaalt een compose-bestand met één service naar de velden van het formulier. Wat het formulier niet kent, blijft ongemoeid in 'extra'."""
+    cfg = lees_compose(str(d.get("compose", "")))
+    diensten = cfg.get("services") or {}
+    if len(diensten) != 1:
+        return {"kan": False, "reden": "Het bestand heeft meer dan één service. Dat kan alleen in de weergave Compose."}
+    (dienst, s), = diensten.items()
+    redenen = []
+    if any(k not in ("name", "services", "networks") and not k.startswith("x-") for k in cfg):
+        redenen.append("het bestand heeft eigen volumes, secrets of configs")
+    nw = cfg.get("networks") or {}
+    if any(k != "default" for k in nw):
+        redenen.append("het bestand heeft eigen netwerken")
+    poorten, mappen = [], []
+    for p in s.get("ports") or []:
+        if p.get("host_ip") or not str(p.get("published", "")).isdigit() or not p.get("target"):
+            redenen.append("een poort met een bereik of een eigen adres")
+            continue
+        poorten.append([str(p["published"]), str(p["target"]), p.get("protocol", "tcp")])
+    for v in s.get("volumes") or []:
+        if v.get("type") != "bind" or not v.get("source") or v.get("bind") or set(v) - {"type", "source", "target", "read_only", "bind"}:
+            redenen.append("een volume dat geen gewone map is")
+            continue
+        mappen.append([v["source"], v["target"], bool(v.get("read_only"))])
+    omgeving = s.get("environment") or {}
+    env = [[k, "" if w is None else str(w)] for k, w in omgeving.items()]
+    restart = s.get("restart") or "no"
+    extra = {}
+    for k, w in s.items():
+        if k in ("image", "ports", "volumes", "environment") or w is None:
+            continue
+        if k == "restart" and restart in ("no", "always", "unless-stopped", "on-failure"):
+            continue
+        if k == "networks" and set(w) <= {"default"}:
+            continue
+        extra[k] = w
+    if redenen:
+        return {"kan": False, "reden": "Dit bestand past niet in het formulier: " + ", ".join(sorted(set(redenen))) + ". Gebruik de weergave Compose."}
+    uit = {"dienst": dienst, "image": s.get("image", ""), "restart": restart if "restart" not in extra else "no",
+           "poorten": poorten, "volumes": mappen, "env": env, "extra": extra}
+    uit = json.loads(json.dumps(uit).replace(SENTINEL, "${APPDATA}"))
+    return {"kan": True, "formulier": uit, "weggelaten": sorted(k for k in cfg if k.startswith("x-"))}
+
 def beheer_apps(actie, d, zelf):
     if actie == "appdata":
         return zet_appdata(d)
+    if actie == "valideer":
+        return valideer_compose(d)
+    if actie == "lees":
+        return compose_naar_formulier(d)
     naam = str(d.get("naam", ""))
     m = app_map(naam)
     if actie == "installeer":
@@ -1064,7 +1183,7 @@ def beheer_bestanden(actie, d, zelf):
 BESTANDEN = {"/": ("index.html", "text/html"), "/login": ("login.html", "text/html"),
              "/stijl.css": ("stijl.css", "text/css"), "/app.js": ("app.js", "text/javascript"),
              "/thema.js": ("thema.js", "text/javascript"), "/login.js": ("login.js", "text/javascript"),
-             "/icon.svg": ("icon.svg", "image/svg+xml"), "/bestanden.js": ("bestanden.js", "text/javascript"), "/apps.js": ("apps.js", "text/javascript")}
+             "/icon.svg": ("icon.svg", "image/svg+xml"), "/bestanden.js": ("bestanden.js", "text/javascript"), "/apps.js": ("apps.js", "text/javascript"), "/compose.js": ("compose.js", "text/javascript")}
 
 class Aanvraag(BaseHTTPRequestHandler):
     server_version, sys_version, timeout = "SetOS", "", 30
@@ -1276,7 +1395,7 @@ class Aanvraag(BaseHTTPRequestHandler):
                     raise ValueError
                 with beheer_slot:
                     tid = beheer_apps(self.path.rsplit("/", 1)[1], d, zelf)
-                return self.antwoord(200, {"taak": tid})
+                return self.antwoord(200, tid if isinstance(tid, dict) else {"taak": tid})
             except ValueError:
                 return self.antwoord(400, {"fout": "Ongeldige aanvraag"})
             except Fout as f:

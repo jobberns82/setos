@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.7.0 (2026-12-14)
+- Apps: compose-bouwer. App installeren opent nu een formulier met image, herstartgedrag, poorten, mappen en variabelen. Daarnaast blijft de weergave Compose bestaan; je wisselt met één klik en het formulier maakt gewoon een compose-bestand.
+- Mappen kiezen in een verkenner (zelfde schijven en mappen als in Bestanden, ook een nieuwe map maken), of met één klik een map voor de app op de appdata-schijf.
+- Controle: direct in het formulier (namen, poorten, paden) en met een knop Controleren die Docker Compose zelf laat kijken, ook of een poort al in gebruik is en of een map bestaat. Fouten blokkeren het installeren, waarschuwingen niet.
+- Een compose-bestand met één service (bijvoorbeeld uit ZimaOS) opent in het formulier. Onderdelen die het formulier niet kent, zoals privileged of een commando, blijven ongewijzigd bewaard. Instellingen van ZimaOS (x-casaos) worden weggelaten.
+- Appnamen worden tijdens het typen omgezet naar kleine letters.
+
 ## 0.6.1 (2026-12-14)
 - Appdata: de systeemschijf is nu ook een keuze (map /srv/setos-appdata). Dan hoeft Docker nergens op te wachten bij het opstarten. Bij weinig vrije ruimte (minder dan 10% of 5 GB) verschijnt een waarschuwing.
 - Bestanden: de appdata-map staat als aparte tegel AppData in de bestandsbeheerder.

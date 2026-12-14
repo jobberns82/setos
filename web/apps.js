@@ -46,29 +46,16 @@
     if (breed) d.classList.add('breed');
     return d;
   };
-  function composeVeld(tekst) {
-    const t = el('textarea'); t.name = 'compose'; t.rows = 14; t.spellcheck = false; t.value = tekst || '';
-    t.setAttribute('aria-label', 'Compose-bestand');
-    t.placeholder = 'services:\n  mijnapp:\n    image: ...\n    ports:\n      - "8080:80"\n    volumes:\n      - ${APPDATA}/config:/config\n    restart: unless-stopped';
-    t.addEventListener('keydown', (e) => {   // Tab geeft twee spaties, zoals in een editor
-      if (e.key === 'Tab') { e.preventDefault(); const p = t.selectionStart; t.setRangeText('  ', p, t.selectionEnd, 'end'); }
-    });
-    return t;
-  }
-  const hulp = () => el('p', 'klein', 'Gebruik ${APPDATA} voor de map van deze app op de appdata-schijf, bijvoorbeeld ${APPDATA}/config:/config.');
-
   function installeer() {
-    const naam = veld('naam', 'text', 'Naam, bijvoorbeeld jellyfin'); naam.autocapitalize = 'none'; naam.spellcheck = false;
-    appVenster('App installeren', [metLabel('Naam van de app', naam), metLabel('Compose-bestand', composeVeld()), hulp()],
-      { tekst: 'Installeren', doe: (v) => stuurApp('installeer', { naam: v.naam, compose: v.compose }) }, false, true);
+    composeVenster({ maak: appVenster, titel: 'App installeren', nieuw: true, tekst: 'Installeren',
+      doe: (naam, compose) => stuurApp('installeer', { naam, compose }) });
   }
   async function bewerk(app) {
     const r = await fetch(`/api/apps/compose?naam=${encodeURIComponent(app.naam)}`);
     const d = await r.json().catch(() => ({}));
     if (!r.ok) { melding[app.naam] = { fout: true, tekst: d.fout || 'Lezen is niet gelukt' }; return teken(); }
-    appVenster(`${app.naam} bewerken`, [metLabel('Compose-bestand', composeVeld(d.compose)), hulp(),
-      el('p', 'klein', 'Na opslaan wordt de app opnieuw gestart met het nieuwe bestand.')],
-    { tekst: 'Opslaan en starten', doe: (v) => stuurApp('wijzig', { naam: app.naam, compose: v.compose }) }, false, true);
+    composeVenster({ maak: appVenster, titel: `${app.naam} bewerken`, naam: app.naam, compose: d.compose, nieuw: false,
+      tekst: 'Opslaan en starten', doe: (naam, compose) => stuurApp('wijzig', { naam, compose }) });
   }
   function verwijder(app) {
     const ww = veld('wachtwoord', 'password', 'Wachtwoord'); ww.autocomplete = 'current-password';
