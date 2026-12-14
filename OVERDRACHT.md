@@ -14,4 +14,4 @@
 - Schijfacties: systeemschijf vergrendeld, wissen apart en bevestigen door typen, eerst testen op virtuele schijven.
 
 ## Nog te doen
-Bestanden, gebruikers, SMB-shares, schijven (formatteren, partitioneren, aankoppelen), rechten, apps installeren, terminal, updates, logboek, instellingen, HTTPS, apt-bron.
+Bestanden, groepen, SMB-shares, schijven (formatteren, partitioneren, aankoppelen), rechten, apps installeren, terminal, updates, logboek, instellingen, HTTPS, apt-bron.

@@ -116,6 +116,83 @@ def status():
             "temperatuur": temperatuur(), "schijven": schijven(), "updates": updates["aantal"],
             "samba": dienst("smbd"), "docker": dienst("docker")}
 
+NAAM = re.compile(r"[a-z_][a-z0-9_-]{0,30}")
+beheer_slot = threading.Lock()
+
+class Fout(Exception):
+    pass
+
+def voer(*cmd, invoer=None):
+    try:
+        r = subprocess.run(cmd, input=invoer, capture_output=True, text=True, timeout=30, env={**os.environ, "LANG": "C"})
+    except (OSError, subprocess.SubprocessError):
+        raise Fout(f"{cmd[0]} is niet gelukt")
+    if r.returncode:
+        raise Fout((r.stderr or r.stdout).strip().split("\n")[-1][:200] or f"{cmd[0]} is niet gelukt")
+
+def gewone_gebruikers():
+    """Alleen mensen: geen root en geen systeemaccounts."""
+    return [u for u in pwd.getpwall() if 1000 <= u.pw_uid < 60000 and not u.pw_shell.endswith(("nologin", "/false"))]
+
+def in_groep(u, groep):
+    try:
+        return grp.getgrnam(groep).gr_gid in os.getgrouplist(u.pw_name, u.pw_gid)
+    except KeyError:
+        return False
+
+def gebruikerslijst():
+    return [{"naam": u.pw_name, "volledig": u.pw_gecos.split(",")[0], "map": u.pw_dir,
+             "sudo": in_groep(u, "sudo"), "setos": in_groep(u, "setos")}
+            for u in sorted(gewone_gebruikers(), key=lambda u: u.pw_name)]
+
+def zet_wachtwoord(naam, ww):
+    if len(ww) < 8 or any(c in ww for c in "\r\n\0"):
+        raise Fout("Het wachtwoord moet minstens 8 tekens zijn")
+    voer("chpasswd", invoer=f"{naam}:{ww}\n")
+    if shutil.which("smbpasswd"):   # zelfde wachtwoord voor de netwerkmappen
+        voer("smbpasswd", "-s", "-a", naam, invoer=f"{ww}\n{ww}\n")
+
+def beheer(actie, d, zelf):
+    naam = str(d.get("naam", ""))
+    if not NAAM.fullmatch(naam):
+        raise Fout("Gebruik kleine letters, cijfers, - of _ en begin met een letter")
+    if actie == "nieuw":
+        volledig = str(d.get("volledig", "")).strip()
+        if len(volledig) > 80 or any(c in volledig for c in ":,\r\n\0"):
+            raise Fout("Die volledige naam kan niet")
+        ww = str(d.get("wachtwoord", ""))
+        if len(ww) < 8:
+            raise Fout("Het wachtwoord moet minstens 8 tekens zijn")
+        voer("useradd", "--create-home", "--shell", "/bin/bash", "--comment", volledig, naam)
+        try:
+            zet_wachtwoord(naam, ww)
+            if d.get("setos") is True:
+                voer("gpasswd", "-a", naam, "setos")
+        except Fout:
+            voer("userdel", "--remove", naam)
+            raise
+        return
+    if naam not in [u.pw_name for u in gewone_gebruikers()]:
+        raise Fout("Deze gebruiker kan niet worden aangepast")
+    if actie == "wachtwoord":
+        zet_wachtwoord(naam, str(d.get("wachtwoord", "")))
+    elif actie == "toegang":
+        if naam == zelf:
+            raise Fout("Je kunt je eigen toegang niet aanpassen")
+        voer("gpasswd", "-a" if d.get("setos") is True else "-d", naam, "setos")
+    elif actie == "verwijder":
+        if naam == zelf:
+            raise Fout("Je kunt jezelf niet verwijderen")
+        if shutil.which("smbpasswd"):
+            subprocess.run(["smbpasswd", "-x", naam], capture_output=True, timeout=30)
+        voer("userdel", naam)   # de persoonlijke map blijft bewaard
+    else:
+        raise Fout("Onbekende actie")
+    if actie != "wachtwoord" or naam != zelf:   # die persoon moet opnieuw inloggen
+        with slot:
+            for t in [t for t, s in sessies.items() if s[0] == naam]:
+                sessies.pop(t, None)
+
 BESTANDEN = {"/": ("index.html", "text/html"), "/login": ("login.html", "text/html"),
              "/stijl.css": ("stijl.css", "text/css"), "/app.js": ("app.js", "text/javascript"),
              "/thema.js": ("thema.js", "text/javascript"), "/login.js": ("login.js", "text/javascript"),
@@ -174,6 +251,11 @@ class Aanvraag(BaseHTTPRequestHandler):
             if not naam:
                 return self.antwoord(401, {"fout": "Niet ingelogd"})
             return self.antwoord(200, {**status(), "gebruiker": naam, "versie": versie()})
+        if pad == "/api/gebruikers":
+            naam = self.gebruiker()
+            if not naam:
+                return self.antwoord(401, {"fout": "Niet ingelogd"})
+            return self.antwoord(200, {"gebruikers": gebruikerslijst(), "zelf": naam})
         if pad == "/" and not self.gebruiker():
             return self.antwoord(302, extra=[("Location", "/login")])
         if pad in BESTANDEN:
@@ -191,6 +273,25 @@ class Aanvraag(BaseHTTPRequestHandler):
         if self.path == "/api/uitloggen":
             sessies.pop(self.token(), None)
             return self.antwoord(200, {}, extra=[("Set-Cookie", "setos=; Path=/; Max-Age=0")])
+        if self.path.startswith("/api/gebruikers/"):
+            zelf = self.gebruiker()
+            if not zelf:
+                return self.antwoord(401, {"fout": "Niet ingelogd"})
+            try:
+                lengte = int(self.headers.get("Content-Length", 0))
+                if not 0 < lengte <= 4096 or "application/json" not in self.headers.get("Content-Type", ""):
+                    raise ValueError
+                d = json.loads(self.rfile.read(lengte))
+                if not isinstance(d, dict):
+                    raise ValueError
+            except ValueError:
+                return self.antwoord(400, {"fout": "Ongeldige aanvraag"})
+            try:
+                with beheer_slot:
+                    beheer(self.path.rsplit("/", 1)[1], d, zelf)
+            except Fout as f:
+                return self.antwoord(400, {"fout": str(f)})
+            return self.antwoord(200, {})
         if self.path != "/api/login":
             return self.antwoord(404, {"fout": "Niet gevonden"})
         ip = self.client_address[0]

@@ -50,6 +50,81 @@ function dashboard(d) {
   ];
 }
 
+function knop(tekst, klasse, klik) {
+  const b = el('button', klasse, tekst); b.type = 'button'; b.addEventListener('click', klik);
+  return b;
+}
+function veld(naam, type, label) {
+  const i = el('input'); i.name = naam; i.type = type; i.placeholder = label; i.setAttribute('aria-label', label);
+  i.autocomplete = type === 'password' ? 'new-password' : 'off';
+  if (naam === 'naam') { i.autocapitalize = 'none'; i.spellcheck = false; }
+  return i;
+}
+function vink(naam, tekst) {
+  const i = el('input'); i.type = 'checkbox'; i.name = naam;
+  return el('label', 'vink', i, tekst);
+}
+// Eén venster voor alle handelingen
+function venster(titel, inhoud, actie, gevaar) {
+  const fout = el('p', 'fout');
+  const d = el('dialog');
+  const ok = el('button', gevaar ? 'knop gevaar' : 'knop', actie.tekst);
+  const f = el('form', '', el('h2', '', titel), ...inhoud, fout, el('div', 'knoppen', knop('Annuleren', 'knop licht', () => d.close()), ok));
+  f.addEventListener('submit', async (e) => {
+    e.preventDefault(); ok.disabled = true; fout.textContent = '';
+    try {
+      const data = Object.fromEntries([...f.querySelectorAll('input')].map((i) => [i.name, i.type === 'checkbox' ? i.checked : i.value]));
+      await actie.doe(data);
+      d.close(); await haalGebruikers();
+    } catch (er) { fout.textContent = er.message; }
+    ok.disabled = false;
+  });
+  d.append(f); d.addEventListener('close', () => d.remove());
+  document.body.append(d); d.showModal();
+}
+async function stuur(actie, data) {
+  const r = await fetch(`/api/gebruikers/${actie}`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(data) });
+  if (r.status === 401) return location.replace('/login');
+  if (!r.ok) throw new Error((await r.json().catch(() => ({}))).fout || 'Dat is niet gelukt');
+}
+function tweemaal(d) { if (d.wachtwoord !== d.nogmaals) throw new Error('De wachtwoorden zijn niet gelijk'); }
+const wachtwoordVelden = () => [veld('wachtwoord', 'password', 'Wachtwoord (minstens 8 tekens)'), veld('nogmaals', 'password', 'Wachtwoord nogmaals')];
+
+const nieuw = () => venster('Nieuwe gebruiker', [veld('naam', 'text', 'Gebruikersnaam'), veld('volledig', 'text', 'Volledige naam'), ...wachtwoordVelden(), vink('setos', 'Beheerder van SetOS (volledige controle)')],
+  { tekst: 'Aanmaken', doe: (d) => { tweemaal(d); return stuur('nieuw', d); } });
+const wijzig = (g) => venster(`Wachtwoord van ${g.naam}`, wachtwoordVelden(),
+  { tekst: 'Opslaan', doe: (d) => { tweemaal(d); return stuur('wachtwoord', { ...d, naam: g.naam }); } });
+const toegang = (g) => venster(g.setos ? `Beheer uitzetten voor ${g.naam}` : `${g.naam} beheerder maken`,
+  [el('p', 'klein', g.setos ? 'Deze gebruiker kan SetOS daarna niet meer beheren.' : 'Een beheerder heeft volledige controle over deze server.')],
+  { tekst: 'Bevestigen', doe: () => stuur('toegang', { naam: g.naam, setos: !g.setos }) });
+const verwijder = (g) => venster(`${g.naam} verwijderen`, [el('p', 'klein', `De map ${g.map} en de bestanden daarin blijven bewaard.`), veld('typ', 'text', `Typ ${g.naam} om te bevestigen`)],
+  { tekst: 'Verwijderen', doe: (d) => { if (d.typ !== g.naam) throw new Error('De naam klopt niet'); return stuur('verwijder', { naam: g.naam }); } }, true);
+
+let lijst;
+function gebruikers() {
+  if (!lijst) return [el('div', 'kaart', el('div', 'klein', 'Laden…'))];
+  const rijen = lijst.gebruikers.map((g) => {
+    const zelf = g.naam === lijst.zelf;
+    const rol = g.sudo || g.setos ? 'Beheerder' : 'Gebruiker';
+    return el('div', 'persoon',
+      el('div', 'avatar', g.naam[0].toUpperCase()),
+      el('div', 'wie', el('b', '', g.volledig || g.naam), el('span', 'klein', `${g.naam} · ${g.map}`)),
+      el('span', rol === 'Beheerder' ? 'rol beheerder' : 'rol', rol),
+      el('div', 'acties',
+        knop('Wachtwoord', 'knop licht', () => wijzig(g)),
+        // sudo-gebruikers hebben altijd toegang, dat regelt Debian zelf
+        zelf || g.sudo ? '' : knop(g.setos ? 'Beheer uit' : 'Beheer aan', 'knop licht', () => toegang(g)),
+        zelf ? '' : knop('Verwijderen', 'knop licht rood', () => verwijder(g))));
+  });
+  return [el('div', 'balkje', el('span', 'klein', `${rijen.length} ${rijen.length === 1 ? 'gebruiker' : 'gebruikers'}`), knop('Nieuwe gebruiker', 'knop', nieuw)),
+    el('div', 'kaart', ...(rijen.length ? rijen : [el('div', 'klein', 'Nog geen gebruikers')]))];
+}
+async function haalGebruikers() {
+  const r = await fetch('/api/gebruikers');
+  if (r.status === 401) return location.replace('/login');
+  if (r.ok) { lijst = await r.json(); teken(); }
+}
+
 function teken() {
   const links = [...document.querySelectorAll('aside .nav a')];
   const actief = links.find((a) => a.hash === location.hash) || links[0];
@@ -63,7 +138,8 @@ function teken() {
   $('#teller').textContent = gegevens.updates;
   $('#teller').hidden = !gegevens.updates;
   $('button.uit span').textContent = `Uitloggen (${gegevens.gebruiker})`;
-  $('#inhoud').replaceChildren(...(actief === links[0] ? dashboard(gegevens) : [el('div', 'kaart', el('h2', '', naam), el('div', 'klein', 'Dit onderdeel volgt in een latere fase.'))]));
+  const pagina = actief.hash;
+  $('#inhoud').replaceChildren(...(actief === links[0] ? dashboard(gegevens) : pagina === '#gebruikers' ? gebruikers() : [el('div', 'kaart', el('h2', '', naam), el('div', 'klein', 'Dit onderdeel volgt in een latere fase.'))]));
 }
 
 async function haal() {
@@ -75,10 +151,11 @@ async function haal() {
   } catch { $('#sub').textContent = 'Geen verbinding met de server'; }
 }
 
-addEventListener('hashchange', () => { $('.app').classList.remove('open'); teken(); });
+addEventListener('hashchange', () => { $('.app').classList.remove('open'); teken(); if (location.hash === '#gebruikers') haalGebruikers(); });
 $('.menuknop').addEventListener('click', (e) => { e.stopPropagation(); $('.app').classList.toggle('open'); });
 $('.hoofd').addEventListener('click', () => $('.app').classList.remove('open'));
 $('button.uit').addEventListener('click', async () => { await fetch('/api/uitloggen', { method: 'POST' }); location.replace('/login'); });
 addEventListener('visibilitychange', haal);
 haal();
+if (location.hash === '#gebruikers') haalGebruikers();
 setInterval(haal, 3000);
