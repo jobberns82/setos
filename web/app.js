@@ -34,6 +34,8 @@ function dashboard(d) {
   const schijven = el('div', 'kaart', el('h2', '', 'Schijven'), ...d.schijven.map((s) => {
     const r = el('div', '', el('div', 'regel', el('span', '', s.naam), el('span', 'klein', `${maat(s.gebruikt)} van ${maat(s.totaal)}`)), balk(100 * s.gebruikt / s.totaal));
     r.style.padding = '8px 0';
+    r.firstChild.style.padding = '0';
+    r.lastChild.style.marginTop = '6px';
     return r;
   }));
   const up = d.updates === null ? 'onbekend' : d.updates === 0 ? 'bijgewerkt' : `${d.updates} beschikbaar`;
