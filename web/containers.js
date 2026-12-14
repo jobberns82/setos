@@ -284,7 +284,7 @@
   }
 
   function groep(naam, lijst, app) {
-    if (app && lijst.length === 1) return el('div', 'ctk', containerRij(lijst[0], app));
+    if (app && lijst.length === 1) return el('div', 'ctk stack', containerRij(lijst[0], app));
     const draait = lijst.filter(lopend).length;
     let links; const acties = el('div', 'ct-acties');
     if (app) {
@@ -297,7 +297,7 @@
     } else {
       links = el('div', 'ct-kopnaam', el('b', '', 'Overige containers'), el('span', 'klein', `${lijst.length === 1 ? '1 container' : `${lijst.length} containers`} · niet gemaakt in SetOS`));
     }
-    return el('div', 'ctk', el('div', 'ct-kop', links, acties), ...lijst.map((c) => containerRij(c)));
+    return el('div', `ctk ${app ? 'stack' : 'overig'}`, el('div', 'ct-kop', links, acties), ...lijst.map((c) => containerRij(c)));
   }
   function terugzetten(naam) {
     venster(`${naam}: vorige versie terugzetten`, [el('p', 'klein', 'De app gaat terug naar de images van vóór de laatste update. Gegevens in de appdata blijven zoals ze zijn.')],

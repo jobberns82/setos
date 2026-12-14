@@ -241,3 +241,10 @@ aside{border-right:1px solid var(--line)} aside .merk,header{border-bottom:1px s
 .hoofd main .knopgroep,.hoofd main .knopgroep.maak{background:var(--field);border:1px solid var(--line);padding:2px}
 .hoofd main .fmvoet{border-top:1px solid var(--line)}
 .dash2{gap:12px}
+
+/* Rijen 15% hoger; stacks en overige containers onderscheiden */
+.ct{min-height:35px} .hoofd main .ct-kop{min-height:36px}
+.hoofd main .ctk.stack{box-shadow:inset 3px 0 0 var(--accent)}
+.hoofd main .ctk.overig .ct-kop{background:none;border-top:0}
+.hoofd main .ctk.overig .ct-kop b{font-size:.72rem;font-weight:600;letter-spacing:.08em;text-transform:uppercase;color:var(--muted)}
+.hoofd main .ctk.overig{margin-top:0;border-top:1px solid var(--line);padding-top:2px}
