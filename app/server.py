@@ -434,4 +434,9 @@ class Aanvraag(BaseHTTPRequestHandler):
 if __name__ == "__main__":
     threading.Thread(target=meet_cpu, daemon=True).start()
     threading.Thread(target=tel_updates, daemon=True).start()
+    if shutil.which("smbd") and not os.path.exists(SMB_EXTRA):
+        try:   # eerste start: persoonlijke mappen staan echt uit, ook vóór de eerste share
+            bewaar_shares(lees_shares())
+        except (Fout, OSError) as f:
+            print("Samba instellen is niet gelukt:", f, flush=True)
     ThreadingHTTPServer(("0.0.0.0", POORT), Aanvraag).serve_forever()
