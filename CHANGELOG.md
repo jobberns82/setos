@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.4.2 (2026-12-14)
+- Docker (docker.io en docker-cli uit Debian) komt mee met de installatie, klaar voor het onderdeel Apps.
+
 ## 0.4.1 (2026-12-14)
 - Schijven: weigert formatteren en aankoppelen als /etc/fstab al een eigen regel voor de schijf heeft (ook via LABEL of PARTUUID).
 - Schijven: na het opnieuw indelen wordt gecontroleerd dat de nieuwe partitie de hele schijf beslaat.

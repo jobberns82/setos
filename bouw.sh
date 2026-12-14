@@ -17,7 +17,7 @@ Package: setos
 Version: $V
 Architecture: all
 Maintainer: jobberns82
-Depends: python3, python3-pam, systemd, samba, util-linux, fdisk, e2fsprogs
+Depends: python3, python3-pam, systemd, samba, util-linux, fdisk, e2fsprogs, docker.io, docker-cli
 Description: SetOS, visueel beheerpaneel voor Debian
 EIND
 echo /etc/pam.d/setos > "$T/DEBIAN/conffiles"
