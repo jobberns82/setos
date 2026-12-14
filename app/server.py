@@ -208,17 +208,25 @@ def lees_shares():
     except OSError:
         return {"thuis": False, "shares": {}}
 
+def share_info(db, naam):
+    """(map, gebruiker, groep) van een share. Een eigen, lege share staat in /srv/setos; een bestaande map werkt als de eigenaar van die map."""
+    m = db.get("mappen", {}).get(naam)
+    if m:
+        return m["pad"], m["gebruiker"], m["groep"]
+    return f"{SHARE_MAP}/{naam}", EIGENAAR, EIGENAAR
+
 def smb_tekst(db):
     t = ["# Beheerd door SetOS, wijzigingen hier worden overschreven",
          "[homes]", f"   available = {'yes' if db['thuis'] else 'no'}", "   read only = yes", "   valid users = %S"]
     for naam, rechten in sorted(db["shares"].items()):
         mag = sorted(rechten)
         schrijft = [g for g in mag if rechten[g] == "schrijven"]
-        t += ["", f"[{naam}]", f"   path = {SHARE_MAP}/{naam}",
+        pad, gebruiker, groep = share_info(db, naam)
+        t += ["", f"[{naam}]", f"   path = {pad}",
               # zonder namen zou Samba iedereen toelaten, dus dan staat de share uit
               f"   available = {'yes' if mag else 'no'}", f"   valid users = {' '.join(mag)}",
               "   read only = yes", f"   write list = {' '.join(schrijft)}", "   guest ok = no",
-              f"   force user = {EIGENAAR}", f"   force group = {EIGENAAR}",
+              f"   force user = {gebruiker}", f"   force group = {groep}",
               "   create mask = 0660", "   directory mask = 0770"]
     return "\n".join(t) + "\n"
 
@@ -254,10 +262,35 @@ def bestaande_secties():
 def shareoverzicht():
     db, klaar = lees_shares(), smb_gebruikers()
     return {"samba": bool(shutil.which("smbd")), "thuis": db["thuis"],
-            "shares": [{"naam": n, "map": f"{SHARE_MAP}/{n}", "rechten": r} for n, r in sorted(db["shares"].items(), key=lambda x: x[0].lower())],
+            "shares": [{"naam": n, "map": share_info(db, n)[0], "bestaand": n in db.get("mappen", {}), "rechten": r} for n, r in sorted(db["shares"].items(), key=lambda x: x[0].lower())],
             "gebruikers": [{"naam": u.pw_name, "smb": u.pw_name in klaar} for u in sorted(gewone_gebruikers(), key=lambda u: u.pw_name)]}
 
-def beheer_shares(actie, d):
+def kies_share_map(d, db, zelf):
+    """Een bestaande map of schijf delen. Raakt de bestanden niet aan; vraagt wel je wachtwoord."""
+    if not controleer(zelf, str(d.get("wachtwoord", ""))):
+        time.sleep(2)
+        raise Fout("Het wachtwoord klopt niet")
+    pad = os.path.realpath(str(d.get("pad", "")))
+    if re.search(r"[%\x00-\x1f]", pad):
+        raise Fout("Dit pad bevat tekens die niet kunnen")
+    if not any(pad == os.path.realpath(w["abs"]) or pad.startswith(os.path.realpath(w["abs"]) + "/") for w in wortels().values() if w["soort"] == "schijf"):
+        raise Fout("Kies een map op een aangekoppelde schijf")
+    if not os.path.isdir(pad):
+        raise Fout("Deze map bestaat niet (meer)")
+    if any(share_info(db, n)[0] == pad for n in db["shares"]):
+        raise Fout("Deze map wordt al gedeeld")
+    st = os.stat(pad)
+    try:
+        gebruiker = pwd.getpwuid(st.st_uid).pw_name
+    except KeyError:
+        raise Fout(f"Deze map is van een gebruiker die niet op deze server bestaat (nummer {st.st_uid}). Verander eerst de eigenaar.")
+    try:
+        groep = grp.getgrgid(st.st_gid).gr_name
+    except KeyError:
+        groep = grp.getgrgid(pwd.getpwnam(gebruiker).pw_gid).gr_name
+    return pad, gebruiker, groep
+
+def beheer_shares(actie, d, zelf=None):
     db = lees_shares()
     if actie == "thuis":
         db["thuis"] = d.get("aan") is True
@@ -271,16 +304,21 @@ def beheer_shares(actie, d):
         bezet = {n.lower() for n in db["shares"]} | bestaande_secties() | {"global", "homes", "printers"} | {u.pw_name.lower() for u in pwd.getpwall()}
         if naam.lower() in bezet:
             raise Fout("Die naam is al in gebruik")
-        try:
-            pwd.getpwnam(EIGENAAR)
-        except KeyError:
-            voer("useradd", "--system", "--user-group", "--no-create-home", "--shell", "/usr/sbin/nologin", EIGENAAR)
-        pad = f"{SHARE_MAP}/{naam}"
-        if os.path.islink(pad):
-            raise Fout("Die map is een verwijzing en kan niet gedeeld worden")
-        os.makedirs(pad, exist_ok=True)
-        shutil.chown(pad, EIGENAAR, EIGENAAR)
-        os.chmod(pad, 0o770)
+        if d.get("pad"):
+            pad, gebruiker, groep = kies_share_map(d, db, zelf)
+            db.setdefault("mappen", {})[naam] = {"pad": pad, "gebruiker": gebruiker, "groep": groep}
+            print(f"Shares: {zelf} deelde de bestaande map {pad} als {naam}", flush=True)
+        else:
+            try:
+                pwd.getpwnam(EIGENAAR)
+            except KeyError:
+                voer("useradd", "--system", "--user-group", "--no-create-home", "--shell", "/usr/sbin/nologin", EIGENAAR)
+            pad = f"{SHARE_MAP}/{naam}"
+            if os.path.islink(pad):
+                raise Fout("Die map is een verwijzing en kan niet gedeeld worden")
+            os.makedirs(pad, exist_ok=True)
+            shutil.chown(pad, EIGENAAR, EIGENAAR)
+            os.chmod(pad, 0o770)
         db["shares"][naam] = {}
     elif naam not in db["shares"]:
         raise Fout("Deze share bestaat niet")
@@ -292,6 +330,7 @@ def beheer_shares(actie, d):
         db["shares"][naam] = {g: r for g, r in rechten.items() if r != "geen"}
     elif actie == "verwijder":
         del db["shares"][naam]   # de map en de bestanden blijven staan
+        db.get("mappen", {}).pop(naam, None)
     else:
         raise Fout("Onbekende actie")
     bewaar_shares(db)
@@ -489,6 +528,8 @@ def beheer_schijven(actie, d, zelf):
             raise Fout("Dit deel kan niet worden ontkoppeld")
         if (appdata() or "").startswith(mp + "/"):
             raise Fout("Op deze schijf staat de appdata van je apps. Kies eerst een andere schijf bij Apps.")
+        if any((m["pad"] + "/").startswith(mp + "/") for m in lees_shares().get("mappen", {}).values()):
+            raise Fout("Op deze schijf staat een share. Stop eerst het delen bij Shares.")
         setos = mp in door_setos()
         if not setos and in_fstab(mp=mp):
             raise Fout("Deze schijf staat in /etc/fstab maar is niet door SetOS toegevoegd. Pas die zelf aan.")
@@ -1437,7 +1478,7 @@ class Aanvraag(BaseHTTPRequestHandler):
             try:
                 with beheer_slot:
                     _, _, deel, actie = self.path.split("/", 3)
-                    {"shares": lambda: beheer_shares(actie, d), "schijven": lambda: beheer_schijven(actie, d, zelf), "bestanden": lambda: beheer_bestanden(actie, d, zelf)}.get(deel, lambda: beheer(actie, d, zelf))()
+                    {"shares": lambda: beheer_shares(actie, d, zelf), "schijven": lambda: beheer_schijven(actie, d, zelf), "bestanden": lambda: beheer_bestanden(actie, d, zelf)}.get(deel, lambda: beheer(actie, d, zelf))()
             except Fout as f:
                 return self.antwoord(400, {"fout": str(f)})
             except (OSError, subprocess.SubprocessError, ValueError, KeyError) as f:

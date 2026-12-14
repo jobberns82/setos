@@ -141,3 +141,4 @@ dialog input.ong,dialog textarea.ong{border-color:var(--bad)}
 .cf-leeg{padding:14px}
 .cf-nieuw{display:flex;gap:8px;margin-bottom:12px} .cf-nieuw input{flex:1}
 @media(max-width:640px){.cf-poort{grid-template-columns:1fr 1fr}.cf-env{grid-template-columns:minmax(0,1fr) auto}.cf-env input:first-child{grid-column:1/-1}.cf-blok{grid-template-columns:1fr 1fr}.cf-blok>input{grid-column:1/-1}}
+.deelkeuze{display:flex;flex-direction:column;gap:12px} .deelpad{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px;align-items:center}

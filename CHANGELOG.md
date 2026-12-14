@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.8.0 (2026-12-14)
+- Shares: een bestaande map of hele schijf delen via SMB, naast de eigen lege share in /srv/setos. Je kiest de map in een verkenner, geeft de share een naam en stelt per gebruiker lezen of schrijven in.
+- De bestanden worden niet aangeraakt: eigenaar en rechten blijven zoals ze zijn. Via het netwerk werkt de share als de eigenaar van de map.
+- Een bestaande map delen vraagt je wachtwoord. Alleen mappen op een aangekoppelde schijf kunnen, geen systeemmappen, geen verwijzingen naar buiten de schijf, en een map die al gedeeld wordt niet nog eens.
+- Een schijf met een share kan niet worden ontkoppeld; stop eerst het delen. Stoppen van een share laat de map en de bestanden altijd staan.
+
 ## 0.7.0 (2026-12-14)
 - Apps: compose-bouwer. App installeren opent nu een formulier met image, herstartgedrag, poorten, mappen en variabelen. Daarnaast blijft de weergave Compose bestaan; je wisselt met één klik en het formulier maakt gewoon een compose-bestand.
 - Mappen kiezen in een verkenner (zelfde schijven en mappen als in Bestanden, ook een nieuwe map maken), of met één klik een map voor de app op de appdata-schijf.

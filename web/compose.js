@@ -289,4 +289,5 @@
   }
 
   window.composeVenster = composeVenster;
+  window.kiesMap = kiesMap;
 })();

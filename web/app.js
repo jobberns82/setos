@@ -127,8 +127,27 @@ async function haalGebruikers() {
 }
 
 let delen;
-const nieuweShare = () => venster('Nieuwe share', [veld('share', 'text', 'Naam, bijvoorbeeld Films'), el('p', 'klein', 'De map komt in /srv/setos. Daarna kies je wie erbij mag.')],
-  { tekst: 'Aanmaken', doe: (d) => stuur('nieuw', { naam: d.share }, 'shares') });
+function nieuweShare() {
+  const soort = el('select'); soort.name = 'soort'; soort.setAttribute('aria-label', 'Wat wil je delen');
+  for (const [w, x] of [['bestaand', 'Een bestaande map of schijf'], ['nieuw', 'Een nieuwe, lege map']]) { const o = el('option', '', x); o.value = w; soort.append(o); }
+  const naam = veld('share', 'text', 'Naam van de share, bijvoorbeeld Films');
+  const pad = veld('pad', 'text', 'Kies een map'); pad.readOnly = true;
+  const kies = knop('Kies map', 'knop licht', () => kiesMap((p) => { pad.value = p; if (!naam.value) naam.value = (p.split('/').filter(Boolean).pop() || '').replace(/[^A-Za-z0-9_-]/g, '-').replace(/^-+/, '').slice(0, 31); }));
+  const ww = veld('wachtwoord', 'password', 'Wachtwoord'); ww.autocomplete = 'current-password';
+  const bestaand = el('div', 'deelkeuze', el('div', 'deelpad', pad, kies), metLabel('Je eigen wachtwoord (nodig om een map met bestanden te delen)', ww),
+    el('p', 'klein', 'De bestanden blijven zoals ze zijn: er verandert niets aan eigenaar of rechten. Via het netwerk werkt de share als de eigenaar van de map. Daarna kies je wie erbij mag.'));
+  const leeg = el('p', 'klein', 'De map komt in /srv/setos. Daarna kies je wie erbij mag.'); leeg.hidden = true;
+  soort.addEventListener('change', () => { bestaand.hidden = soort.value !== 'bestaand'; leeg.hidden = soort.value === 'bestaand'; });
+  venster('Nieuwe share', [metLabel('Wat wil je delen', soort), metLabel('Naam', naam), bestaand, leeg],
+    { tekst: 'Aanmaken', doe: (d) => {
+      if (d.soort === 'bestaand') {
+        if (!d.pad) throw new Error('Kies eerst een map');
+        if (!d.wachtwoord) throw new Error('Vul je wachtwoord in');
+        return stuur('nieuw', { naam: d.share, pad: d.pad, wachtwoord: d.wachtwoord }, 'shares');
+      }
+      return stuur('nieuw', { naam: d.share }, 'shares');
+    } });
+}
 function rechtenVenster(sh) {
   const rijen = delen.gebruikers.map((g) => {
     const keuze = el('select');
@@ -153,7 +172,7 @@ function shares() {
     const wie = Object.entries(sh.rechten).map(([n, r]) => `${n} (${r})`).join(', ');
     return el('div', 'persoon',
       el('div', 'avatar', sh.naam[0].toUpperCase()),
-      el('div', 'wie', el('b', '', sh.naam), el('span', 'klein', `\\\\${location.hostname}\\${sh.naam} · ${wie || 'niemand heeft toegang'}`)),
+      el('div', 'wie', el('b', '', sh.naam), el('span', 'klein', `\\\\${location.hostname}\\${sh.naam} · ${sh.map} · ${wie || 'niemand heeft toegang'}`)),
       el('span', wie ? 'rol beheerder' : 'rol', wie ? 'Gedeeld' : 'Dicht'),
       el('div', 'acties twee', knop('Toegang', 'knop licht', () => rechtenVenster(sh)), knop('Stoppen', 'knop licht rood', () => stopShare(sh))));
   });
