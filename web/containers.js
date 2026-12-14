@@ -275,7 +275,7 @@
     const meer = ib('meer', 'Meer', () => keuzemenu(meer, menuRegels));
     if (bezig || klus) meer.disabled = true;
     if (!draait) term.disabled = true;
-    const rij = el('div', `ct${metUpdate || (app && app.update) ? ' upd' : ''}`, stip(c), naam, info, ...(app && app.update && !klus ? [updatePil(app.naam)] : []), el('div', 'ct-acties', ...vast, meer));
+    const rij = el('div', `ct${metUpdate || (app && app.update) ? ' upd' : ''}`, stip(c), naam, info, el('div', 'ct-acties', ...vast, meer));
     return rij;
   }
   function verwijderContainer(c) {
@@ -284,20 +284,20 @@
   }
 
   function groep(naam, lijst, app) {
-    if (app && lijst.length === 1) return el('div', 'ctk stack', containerRij(lijst[0], app));
     const draait = lijst.filter(lopend).length;
-    let links; const acties = el('div', 'ct-acties');
-    if (app) {
-      const bes = appBesturing(naam, app, lijst);
-      const info = bes.klus ? bes.klus.regel : bes.fout ? bes.fout.tekst : `${lijst.length} containers${draait < lijst.length ? `, ${draait} actief` : ''}${app.auto ? ' · automatisch bijwerken' : ''}`;
-      links = el('div', 'ct-kopnaam', el('b', '', naam), el('span', `klein${bes.fout && !bes.klus ? ' waarschuw' : ''}`, info), ...(app.update && !bes.klus ? [updatePil(naam)] : []));
-      const meer = ib('meer', 'Meer', () => keuzemenu(meer, [...bes.regels, ['Logboek van de app', 'doc', () => logs({ id: lijst[0] && lijst[0].id, naam })], bes.verwijder]));
-      if (bes.klus) meer.disabled = true;
-      acties.append(...[bes.open, bes.startStop, meer].filter(Boolean));
-    } else {
-      links = el('div', 'ct-kopnaam', el('b', '', 'Overige containers'), el('span', 'klein', `${lijst.length === 1 ? '1 container' : `${lijst.length} containers`} · niet gemaakt in SetOS`));
-    }
-    return el('div', `ctk ${app ? 'stack' : 'overig'}`, el('div', 'ct-kop', links, acties), ...lijst.map((c) => containerRij(c)));
+    const bes = appBesturing(naam, app, lijst);
+    const acties = el('div', 'ct-acties');
+    const info = bes.klus ? bes.klus.regel : bes.fout ? bes.fout.tekst : `${lijst.length} containers${draait < lijst.length ? `, ${draait} actief` : ''}${app.auto ? ' · automatisch bijwerken' : ''}`;
+    const links = el('div', 'ct-kopnaam', el('b', '', naam), el('span', `klein${bes.fout && !bes.klus ? ' waarschuw' : ''}`, info), ...(app.update && !bes.klus ? [updatePil(naam)] : []));
+    const meer = ib('meer', 'Meer', () => keuzemenu(meer, [...bes.regels, ['Logboek van de app', 'doc', () => logs({ id: lijst[0] && lijst[0].id, naam })], bes.verwijder]));
+    if (bes.klus) meer.disabled = true;
+    acties.append(...[bes.open, bes.startStop, meer].filter(Boolean));
+    return el('div', 'ctk stack', el('div', 'ct-kop', links, acties), ...lijst.map((c) => containerRij(c)));
+  }
+  // Losse containers: alles wat geen stack van meerdere containers is (ook apps met één container)
+  function losseGroep(items) {
+    const links = el('div', 'ct-kopnaam', el('b', '', 'Losse containers'), el('span', 'klein', `${items.length === 1 ? '1 container' : `${items.length} containers`}`));
+    return el('div', 'ctk overig', el('div', 'ct-kop', links), ...items.map(([c, app]) => containerRij(c, app)));
   }
   function terugzetten(naam) {
     venster(`${naam}: vorige versie terugzetten`, [el('p', 'klein', 'De app gaat terug naar de images van vóór de laatste update. Gegevens in de appdata blijven zoals ze zijn.')],
@@ -346,9 +346,14 @@
         ...(bericht ? [el('span', 'klein waarschuw', bericht)] : []),
         ...(buiten ? [el('span', 'klein', `${buiten} niet in SetOS gemaakt (niet bij te werken)`)] : [])),
       el('div', 'ct-acties', alles, nieuw, barMeer));
-    const groepen = data.apps.map((a) => groep(a.naam, alle.filter((c) => c.app === a.naam), a));
-    const overig = alle.filter((c) => !c.app);
-    if (overig.length) groepen.push(groep('overig', overig, null));
+    const stacks = []; const losse = [];
+    for (const a of data.apps) {
+      const lijst = alle.filter((c) => c.app === a.naam);
+      if (lijst.length > 1) stacks.push(groep(a.naam, lijst, a)); else lijst.forEach((c) => losse.push([c, a]));
+    }
+    alle.filter((c) => !c.app).forEach((c) => losse.push([c, null]));
+    losse.sort((x, y) => (x[1] ? x[1].naam : x[0].naam).localeCompare(y[1] ? y[1].naam : y[0].naam, 'nl'));
+    const groepen = [...stacks, ...(losse.length ? [losseGroep(losse)] : [])];
     return [el('div', 'kaart ctlijst', bar, ...(groepen.length ? groepen : [el('div', 'klein ctleeg', ad.appdata_ok ? 'Nog geen apps of containers. Kies + en plak een compose-bestand.' : 'Kies eerst een schijf voor de appdata, daarna kun je apps installeren.')])), geschiedenis()].filter(Boolean);
   }
 

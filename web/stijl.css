@@ -248,3 +248,5 @@ aside{border-right:1px solid var(--line)} aside .merk,header{border-bottom:1px s
 .hoofd main .ctk.overig .ct-kop{background:none;border-top:0}
 .hoofd main .ctk.overig .ct-kop b{font-size:.72rem;font-weight:600;letter-spacing:.08em;text-transform:uppercase;color:var(--muted)}
 .hoofd main .ctk.overig{margin-top:0;border-top:1px solid var(--line);padding-top:2px}
+
+.hoofd main .ctk.overig .ct-kop b{font-size:.72rem}

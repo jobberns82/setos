@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.10.3 (2026-12-14)
+- Containers: een stack is alleen een app met meerdere containers (blauwe streep en eigen kop). Alles met één container staat bij Losse containers, ook als SetOS de app gemaakt heeft. Die lijst staat onderaan, op naam gesorteerd.
+
 ## 0.10.2 (2026-12-14)
 - Containers: de regels zijn 15% hoger. Stacks (apps) hebben een blauwe streep links en een vette kop, de overige containers staan onderaan onder een kleine grijze kop met een lijn erboven.
 
