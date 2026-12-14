@@ -573,6 +573,8 @@ def wortels():
                 uit[f"{sleutel}.{naam}"] = {"naam": naam, "abs": mp, "soort": "schijf"}
     if os.path.isdir(SHARE_MAP):
         uit["shares"] = {"naam": "Shares", "abs": SHARE_MAP, "soort": "shares"}
+    if os.path.isdir(APPDATA_SYSTEEM):
+        uit["appdata"] = {"naam": "AppData", "abs": APPDATA_SYSTEEM, "soort": "appdata"}
     uit["home"] = {"naam": "Persoonlijke mappen", "abs": "/home", "soort": "home"}
     return uit
 
@@ -793,6 +795,7 @@ APPS_MAP = "/var/lib/setos/apps"
 INSTELLINGEN = "/var/lib/setos/instellingen.json"
 APP_NAAM = re.compile(r"[a-z0-9][a-z0-9_-]{0,30}")
 DOCKER_WACHT = "/etc/systemd/system/docker.service.d/setos-appdata.conf"
+APPDATA_SYSTEEM = "/srv/setos-appdata"   # appdata op de systeemschijf (bijvoorbeeld bij een server met één schijf)
 
 def instellingen():
     try:
@@ -803,6 +806,12 @@ def instellingen():
 
 def appdata():
     return instellingen().get("appdata")
+
+def appdata_ok(basis):
+    """Is de appdata-map bereikbaar? Op een aparte schijf moet die schijf aangekoppeld zijn."""
+    if not basis:
+        return False
+    return os.path.isdir(basis) if basis == APPDATA_SYSTEEM else os.path.ismount(os.path.dirname(basis))
 
 def compose():
     if shutil.which("docker") and subprocess.run(["docker", "compose", "version"], capture_output=True, timeout=30).returncode == 0:
@@ -826,6 +835,14 @@ def dc(naam, *args, tijd=120):
 
 def zet_appdata(d):
     mp = str(d.get("schijf", ""))
+    if mp == "systeem":
+        os.makedirs(APPDATA_SYSTEEM, exist_ok=True)
+        os.makedirs(os.path.dirname(INSTELLINGEN), exist_ok=True)
+        schrijf(INSTELLINGEN, json.dumps({**instellingen(), "appdata": APPDATA_SYSTEEM}))
+        if os.path.exists(DOCKER_WACHT):   # de systeemschijf is er altijd: Docker hoeft nergens op te wachten
+            os.remove(DOCKER_WACHT)
+            subprocess.run(["systemctl", "daemon-reload"], capture_output=True, timeout=60)
+        return
     schijven = {w["abs"] for w in wortels().values() if w["soort"] == "schijf"}
     if mp not in schijven or not os.path.ismount(mp):
         raise Fout("Kies een aangekoppelde schijf")
@@ -932,7 +949,7 @@ def beheer_apps(actie, d, zelf):
     m = app_map(naam)
     if actie == "installeer":
         basis = appdata()
-        if not basis or not os.path.ismount(os.path.dirname(basis)):
+        if not appdata_ok(basis):
             raise Fout("Kies eerst een schijf voor de appdata")
         if os.path.exists(m):
             raise Fout("Er is al een app met die naam")
@@ -1190,10 +1207,14 @@ class Aanvraag(BaseHTTPRequestHandler):
             try:
                 if pad == "/api/apps":
                     basis = appdata()
-                    return self.antwoord(200, {"apps": appslijst(), "appdata": basis, "appdata_ok": bool(basis and os.path.ismount(os.path.dirname(basis))),
+                    ok = appdata_ok(basis)
+                    ruimte = shutil.disk_usage(basis) if ok else None
+                    return self.antwoord(200, {"apps": appslijst(), "appdata": basis, "appdata_ok": ok, "systeem": APPDATA_SYSTEEM,
+                                               "vrij": ruimte.free if ruimte else None, "totaal": ruimte.total if ruimte else None,
                                                "docker": bool(shutil.which("docker")),
                                                "schijven": [{"pad": w["abs"], "naam": w["naam"], "vrij": shutil.disk_usage(w["abs"]).free}
-                                                            for w in wortels().values() if w["soort"] == "schijf"]})
+                                                            for w in wortels().values() if w["soort"] == "schijf"]
+                                                           + [{"pad": "systeem", "naam": "Systeemschijf", "vrij": shutil.disk_usage("/").free}]})
                 if pad == "/api/apps/compose":
                     return self.antwoord(200, {"compose": lees(os.path.join(app_map(naam), "docker-compose.yml"))})
                 r = dc(naam, "logs", "--tail", "200", "--no-color", tijd=30)

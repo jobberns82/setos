@@ -103,11 +103,11 @@
     const keuze = el('select'); keuze.name = 'schijf'; keuze.setAttribute('aria-label', 'Schijf');
     for (const s of data.schijven) {
       const o = el('option', '', `${s.naam} (${maat(s.vrij)} vrij)`); o.value = s.pad;
-      o.selected = data.appdata ? data.appdata.startsWith(`${s.pad}/`) : false;
+      o.selected = s.pad === 'systeem' ? data.appdata === data.systeem : data.appdata ? data.appdata.startsWith(`${s.pad}/`) : false;
       keuze.append(o);
     }
     appVenster('Schijf voor de appdata', [metLabel('Schijf', keuze),
-      el('p', 'klein', 'De gegevens van elke app komen in de map AppData op deze schijf. Docker en je apps starten pas als deze schijf is aangekoppeld, zodat er nooit gegevens op de systeemschijf belanden.'),
+      el('p', 'klein', 'De gegevens van elke app komen in de map AppData op deze schijf. Kies je een aparte schijf, dan starten Docker en je apps pas als die is aangekoppeld. De systeemschijf is er altijd, maar is vaak klein: houd de vrije ruimte in de gaten.'),
       ...(data.apps.length ? [el('p', 'klein waarschuw', 'Bestaande apps blijven hun huidige map gebruiken. Alleen nieuwe apps komen op de nieuwe schijf.')] : [])],
     { tekst: 'Opslaan', doe: (v) => stuurApp('appdata', { schijf: v.schijf }) });
   }
@@ -141,9 +141,13 @@
     if (!data.docker) return [el('div', 'kaart', el('div', 'klein', 'Docker is niet geïnstalleerd op deze server.'))];
     const ad = el('div', 'kaart los',
       el('div', 'wie', el('b', '', 'Appdata'), el('span', `klein${data.appdata_ok ? '' : ' waarschuw'}`,
-        data.appdata ? (data.appdata_ok ? `Alle apps bewaren hun gegevens in ${data.appdata}` : `De schijf van ${data.appdata} is niet aangekoppeld`)
-          : data.schijven.length ? 'Kies eerst een schijf waarop de apps hun gegevens bewaren' : 'Koppel eerst een schijf aan bij Schijven')),
-      data.schijven.length ? knop(data.appdata ? 'Wijzigen' : 'Schijf kiezen', data.appdata ? 'knop licht' : 'knop', kiesAppdata) : '');
+        data.appdata ? (data.appdata_ok ? `Alle apps bewaren hun gegevens in ${data.appdata}${data.appdata === data.systeem ? ' (systeemschijf)' : ''} · ${maat(data.vrij)} vrij` : `De schijf van ${data.appdata} is niet aangekoppeld`)
+          : 'Kies eerst een schijf waarop de apps hun gegevens bewaren')),
+      knop(data.appdata ? 'Wijzigen' : 'Schijf kiezen', data.appdata ? 'knop licht' : 'knop', kiesAppdata));
+    // waarschuwing als de appdata-schijf bijna vol is (minder dan 10% of 5 GB vrij)
+    if (data.appdata_ok && data.totaal && (data.vrij < data.totaal * 0.1 || data.vrij < 5e9)) {
+      ad.querySelector('.wie').append(el('span', 'klein waarschuw', `Let op: er is nog maar ${maat(data.vrij)} vrij. Een volle ${data.appdata === data.systeem ? 'systeemschijf kan de hele server laten vastlopen' : 'schijf laat apps vastlopen'}.`));
+    }
     const nieuw = knop('App installeren', 'knop', installeer);
     nieuw.disabled = !data.appdata_ok;
     const rijen = data.apps.map(appRij);

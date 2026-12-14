@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.6.1 (2026-12-14)
+- Appdata: de systeemschijf is nu ook een keuze (map /srv/setos-appdata). Dan hoeft Docker nergens op te wachten bij het opstarten. Bij weinig vrije ruimte (minder dan 10% of 5 GB) verschijnt een waarschuwing.
+- Bestanden: de appdata-map staat als aparte tegel AppData in de bestandsbeheerder.
+- Wisselen van aparte schijf naar de systeemschijf haalt de opstartvoorwaarde voor Docker weg. Bestaande gegevens worden niet verplaatst.
+
 ## 0.6.0 (2026-12-14)
 - Apps: installeren met een compose-bestand, openen, starten, stoppen, herstarten, bijwerken, bewerken, logboek en verwijderen. Downloaden en starten lopen op de achtergrond met voortgang.
 - Appdata: kies in de interface op welke schijf de apps hun gegevens bewaren (map AppData, in compose als ${APPDATA}). Docker start pas als die schijf is aangekoppeld (systemd RequiresMountsFor), en de schijf kan niet worden ontkoppeld zolang hij appdata bevat.

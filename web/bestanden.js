@@ -14,6 +14,7 @@ const BIC = {
   schijf: BS('<rect x="3" y="6" width="18" height="12" rx="3"/><path d="M7 14h.01M11 14h.01"/><path d="M3 11h18" opacity=".5"/>'),
   shares: BS('<path d="M9 4h6v5H9zM3 16h6v4H3zM15 16h6v4h-6zM12 9v4M6 16v-3h12v3"/>'),
   home: BS('<path d="M9 11a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7zM3 20a6 6 0 0 1 12 0M16 5a3 3 0 0 1 0 6M17 14a5 5 0 0 1 4 6"/>'),
+  appdata: BS('<path d="M12 3l8 4.5v9L12 21l-8-4.5v-9zM4 7.5l8 4.5 8-4.5M12 12v9"/>'),
   bak: BS('<path d="M3 6h18"/><path d="M8 6V4h8v2"/><path d="M19 6l-1 14H6L5 6"/><path d="M10 11v6M14 11v6"/>'),
   meer: '<svg viewBox="0 0 24 24" fill="currentColor"><circle cx="5" cy="12" r="1.8"/><circle cx="12" cy="12" r="1.8"/><circle cx="19" cy="12" r="1.8"/></svg>',
   terug: BS('<path d="M15 6l-6 6 6 6"/>'),
@@ -234,7 +235,7 @@ function wortelWeergave(d) {
   const tegels = d.wortels.map((w) => {
     const t = el('button', 'wtegel'); t.type = 'button';
     const ic = el('div', 'bico'); ic.innerHTML = BIC[w.soort] || BIC.schijf;
-    t.append(el('div', 'wkop', ic, el('div', 'wie', el('b', '', w.naam), el('span', 'klein', w.soort === 'schijf' ? 'Schijf' : w.soort === 'shares' ? 'Netwerkshares' : 'Gebruikers'))),
+    t.append(el('div', 'wkop', ic, el('div', 'wie', el('b', '', w.naam), el('span', 'klein', { schijf: 'Schijf', shares: 'Netwerkshares', appdata: 'Gegevens van apps (systeemschijf)' }[w.soort] || 'Gebruikers'))),
       balk(100 * (w.totaal - w.vrij) / (w.totaal || 1)), el('div', 'regel', el('span', 'klein', `${maat(w.vrij)} vrij`), el('span', 'klein', `van ${maat(w.totaal)}`)));
     t.addEventListener('click', () => ga(w.id));
     return t;
