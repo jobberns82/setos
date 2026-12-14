@@ -69,3 +69,9 @@ dialog form{padding:0;border:0;max-width:none;background:none} dialog h2{margin:
 .kaart.los{display:flex;justify-content:space-between;align-items:center;gap:12px;margin-top:14px}
 .recht{display:grid;grid-template-columns:1fr 180px;gap:12px;align-items:center}
 dialog select{font:inherit;font-size:.9rem;padding:7px 8px;border:1px solid var(--line);border-radius:6px;background:var(--btn);color:var(--text)}
+.kaart.schijf{margin-bottom:14px} .avatar svg{width:20px;height:20px}
+.persoon.deel{border-top:1px dashed var(--line)} .persoon.deel .wie .balk{margin:6px 0 4px;max-width:420px}
+.acties .knop:only-child{grid-column:3} .acties .slot{grid-column:1/4;text-align:right}
+.gevaarblok{display:flex;flex-direction:column;gap:2px;padding:12px 14px;border-radius:6px;background:rgba(214,69,80,.1);color:var(--bad);font-size:.9rem}
+.opsomming{display:flex;flex-direction:column;gap:2px;padding:10px 14px;border:1px solid var(--line);border-radius:6px}
+.veldlabel{display:flex;flex-direction:column;gap:5px}

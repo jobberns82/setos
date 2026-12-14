@@ -1,6 +1,6 @@
 #!/usr/bin/python3
 """SetOS: beheerpaneel voor Debian. Alleen de standaardbibliotheek en python3-pam."""
-import grp, ipaddress, json, os, pwd, re, secrets, shutil, socket, subprocess, threading, time
+import grp, hashlib, ipaddress, json, os, pwd, re, secrets, shutil, socket, subprocess, threading, time
 from http import cookies
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import PAM   # uit het Debian-pakket python3-pam
@@ -122,9 +122,9 @@ beheer_slot = threading.Lock()
 class Fout(Exception):
     pass
 
-def voer(*cmd, invoer=None):
+def voer(*cmd, invoer=None, tijd=30):
     try:
-        r = subprocess.run(cmd, input=invoer, capture_output=True, text=True, timeout=30, env={**os.environ, "LANG": "C"})
+        r = subprocess.run(cmd, input=invoer, capture_output=True, text=True, timeout=tijd, env={**os.environ, "LANG": "C"})
     except (OSError, subprocess.SubprocessError):
         raise Fout(f"{cmd[0]} is niet gelukt")
     if r.returncode:
@@ -318,6 +318,223 @@ def controleer(naam, ww):
     except PAM.error:
         return False
 
+# ---- Schijven ----
+# Veiligheid: alles wat gegevens kan raken wordt op de server opnieuw gecontroleerd,
+# los van wat de pagina toont. De systeemschijf en LVM/RAID/versleuteling blijven altijd buiten bereik.
+SCHIJF_NAAM = re.compile(r"[A-Za-z0-9][A-Za-z0-9_-]{0,15}")   # ook het ext4-label, max 16 tekens
+DATA_FS = {"ext4": "ext4", "xfs": "xfs", "btrfs": "btrfs", "exfat": "exfat", "vfat": "vfat", "ntfs": "ntfs3"}
+SAMENGESTELD = {"LVM2_member", "linux_raid_member", "crypto_LUKS", "zfs_member", "bcache"}
+FSTAB = "/etc/fstab"
+MERK = "# SetOS"
+VELDEN = "NAME,PATH,TYPE,SIZE,MODEL,SERIAL,WWN,TRAN,RM,RO,FSTYPE,LABEL,UUID,MOUNTPOINTS,FSUSED,FSSIZE,PTUUID"
+
+def is_schijf(b):
+    return b["type"] == "disk" and not b["name"].startswith(("zram", "ram"))
+
+def blokken():
+    r = subprocess.run(["lsblk", "-J", "-b", "-o", VELDEN], capture_output=True, text=True, timeout=15)
+    if r.returncode:
+        raise Fout("De schijven konden niet worden gelezen")
+    return [b for b in json.loads(r.stdout)["blockdevices"] if is_schijf(b)]
+
+def alles(b):
+    yield b
+    for k in b.get("children") or []:
+        yield from alles(k)
+
+def koppelpunten(b):
+    return [m for x in alles(b) for m in (x.get("mountpoints") or []) if m]
+
+def vrij_pad(m):
+    return m.startswith(("/mnt/", "/media/"))
+
+def vingerafdruk(d):
+    """Verandert zodra er een andere schijf op deze plek zit of de indeling wijzigt."""
+    delen = [(x["name"], x.get("uuid"), x["size"], x.get("fstype")) for x in alles(d)]
+    bron = json.dumps([d["path"], d["size"], d.get("model"), d.get("serial"), d.get("wwn"), d.get("ptuuid"), delen])
+    return hashlib.sha256(bron.encode()).hexdigest()[:16]
+
+def fstab():
+    with open(FSTAB) as f:
+        return f.read().splitlines()
+
+def fstab_velden(regel):
+    v = regel.split()
+    return None if not v or v[0].startswith("#") or len(v) < 2 else [x.replace("\\040", " ") for x in v]
+
+def door_setos():
+    """Koppelpunten die SetOS zelf in /etc/fstab heeft gezet."""
+    r = fstab()
+    return {v[1] for i, regel in enumerate(r) if (v := fstab_velden(regel)) and i and r[i - 1].startswith(MERK)}
+
+def in_fstab(mp=None, uuid=None, pad=None):
+    for regel in fstab():
+        v = fstab_velden(regel)
+        if v and (v[1] == mp or (uuid and v[0] in (f"UUID={uuid}", f"/dev/disk/by-uuid/{uuid}")) or (pad and v[0] == pad)):
+            return True
+    return False
+
+def schrijf_fstab(regels):
+    shutil.copy2(FSTAB, FSTAB + ".setos-reserve")   # vorige versie blijft altijd bewaard
+    schrijf(FSTAB, "\n".join(regels) + "\n")
+    subprocess.run(["systemctl", "daemon-reload"], capture_output=True, timeout=60)
+
+def zonder_setos(regels, mp):
+    uit = []
+    for regel in regels:
+        v = fstab_velden(regel)
+        if v and v[1] == mp and uit and uit[-1].startswith(MERK):
+            uit.pop()
+            continue
+        uit.append(regel)
+    return uit
+
+def schijfstaat(d):
+    mt = koppelpunten(d)
+    samengesteld = any(x.get("fstype") in SAMENGESTELD or (x is not d and x.get("children")) for x in alles(d))
+    if any(not vrij_pad(m) for m in mt):
+        reden = "Systeemschijf. Hier verandert SetOS niets."
+    elif samengesteld:
+        reden = "Onderdeel van LVM, RAID of versleuteling. Dat beheert SetOS niet."
+    elif d.get("ro"):
+        reden = "Deze schijf is alleen-lezen."
+    else:
+        reden = ""
+    return reden, mt
+
+def schijvenoverzicht():
+    beheerd, uit = door_setos(), []
+    for d in blokken():
+        reden, mt = schijfstaat(d)
+        delen = d.get("children") or ([d] if d.get("fstype") else [])
+        lijst = []
+        for x in delen:
+            mp = next((m for m in x.get("mountpoints") or [] if m), None)
+            lijst.append({"naam": x["name"], "label": x.get("label") or "", "fstype": x.get("fstype") or "",
+                          "grootte": x["size"], "koppel": mp, "gebruikt": x.get("fsused"), "totaal": x.get("fssize"),
+                          "kan_koppelen": not reden and not mp and x.get("fstype") in DATA_FS and bool(x.get("uuid")),
+                          "kan_ontkoppelen": not reden and bool(mp) and vrij_pad(mp) and (mp in beheerd or not in_fstab(mp=mp))})
+        uit.append({"naam": d["name"], "pad": d["path"], "grootte": d["size"], "model": (d.get("model") or "").strip(),
+                    "verbinding": (d.get("tran") or "").upper(), "verwisselbaar": bool(d.get("rm")),
+                    "id": vingerafdruk(d), "slot": reden or ("Ontkoppel eerst om te formatteren." if mt else ""),
+                    "soort": "Systeem" if reden.startswith("Systeem") else "Geblokkeerd" if reden else "Data", "systeem": bool(reden), "delen": lijst})
+    return sorted(uit, key=lambda x: (not x["systeem"], x["naam"]))
+
+def zoek(d):
+    """De schijf zoals de pagina hem zag; is er intussen iets veranderd, dan stoppen."""
+    naam = str(d.get("schijf", ""))
+    for b in blokken():
+        if b["name"] == naam:
+            if vingerafdruk(b) != d.get("id"):
+                raise Fout("Deze schijf is intussen veranderd. Vernieuw de pagina en kijk opnieuw.")
+            return b
+    raise Fout("Deze schijf is niet meer aanwezig. Vernieuw de pagina.")
+
+def koppel_aan(uuid, fstype, mp):
+    if in_fstab(mp=mp) or in_fstab(uuid=uuid):
+        raise Fout("Deze schijf of map staat al in /etc/fstab")
+    if os.path.ismount(mp) or os.path.islink(mp) or (os.path.isdir(mp) and os.listdir(mp)) or (os.path.exists(mp) and not os.path.isdir(mp)):
+        raise Fout(f"De map {mp} bestaat al en is niet leeg")
+    nieuw = not os.path.exists(mp)
+    os.makedirs(mp, exist_ok=True)
+    oud = fstab()
+    schrijf_fstab(oud + [f"{MERK}: aangekoppeld via SetOS", f"UUID={uuid} {mp} {DATA_FS[fstype]} defaults,nofail 0 {2 if fstype == 'ext4' else 0}"])
+    try:
+        voer("mount", mp, tijd=120)
+    except Fout:
+        schrijf_fstab(oud)   # alles terug zoals het was
+        if nieuw:
+            os.rmdir(mp)
+        raise
+
+def wacht_udev():
+    try:
+        subprocess.run(["udevadm", "settle"], capture_output=True, timeout=60)
+    except (OSError, subprocess.SubprocessError):
+        time.sleep(2)
+
+def beheer_schijven(actie, d, zelf):
+    b = zoek(d)
+    reden, mt = schijfstaat(b)
+    if reden:
+        raise Fout(reden)
+    delen = b.get("children") or [b]
+    if actie in ("koppel", "ontkoppel"):
+        x = next((x for x in delen if x["name"] == d.get("deel")), None)
+        if not x:
+            raise Fout("Dit deel van de schijf bestaat niet")
+        mp = next((m for m in x.get("mountpoints") or [] if m), None)
+    if actie == "koppel":
+        naam = str(d.get("naam", ""))
+        if not SCHIJF_NAAM.fullmatch(naam):
+            raise Fout("Gebruik letters, cijfers, - of _ (geen spaties, max 16 tekens)")
+        if mp or x.get("fstype") not in DATA_FS or not x.get("uuid"):
+            raise Fout("Dit deel kan niet worden aangekoppeld")
+        koppel_aan(x["uuid"], x["fstype"], f"/mnt/{naam}")
+        print(f"Schijven: {zelf} koppelde {x['path']} aan op /mnt/{naam}", flush=True)
+    elif actie == "ontkoppel":
+        if not mp or not vrij_pad(mp):
+            raise Fout("Dit deel kan niet worden ontkoppeld")
+        setos = mp in door_setos()
+        if not setos and in_fstab(mp=mp):
+            raise Fout("Deze schijf staat in /etc/fstab maar is niet door SetOS toegevoegd. Pas die zelf aan.")
+        r = subprocess.run(["umount", mp], capture_output=True, text=True, timeout=120)
+        if r.returncode:
+            raise Fout("De schijf is nog in gebruik, bijvoorbeeld door een app of een open bestand. Sluit dat eerst af." if "busy" in r.stderr else "Ontkoppelen is niet gelukt")
+        if setos:
+            schrijf_fstab(zonder_setos(fstab(), mp))
+        try:
+            os.rmdir(mp)   # alleen als de lege map overblijft
+        except OSError:
+            pass
+        print(f"Schijven: {zelf} ontkoppelde {mp}", flush=True)
+    elif actie == "wis":
+        # Dubbele controle: de exacte schijfnaam en het wachtwoord van wie is ingelogd
+        if mt:
+            raise Fout("Ontkoppel eerst alle delen van deze schijf")
+        if d.get("bevestig") != b["name"]:
+            raise Fout("De schijfnaam klopt niet")
+        label = str(d.get("label", ""))
+        if not SCHIJF_NAAM.fullmatch(label):
+            raise Fout("Gebruik voor de naam letters, cijfers, - of _ (geen spaties, max 16 tekens)")
+        mp = f"/mnt/{label}"
+        if in_fstab(mp=mp) or os.path.ismount(mp) or (os.path.isdir(mp) and os.listdir(mp)):
+            raise Fout(f"De map {mp} is al in gebruik, kies een andere naam")
+        if not controleer(zelf, str(d.get("wachtwoord", ""))):
+            time.sleep(2)
+            raise Fout("Het wachtwoord klopt niet")
+        print(f"Schijven: {zelf} wist {b['path']} ({b.get('model') or ''} {b['size']} bytes)", flush=True)
+        regels = fstab()   # oude SetOS-regels van deze schijf zijn na het wissen zinloos
+        for x in alles(b):
+            for regel in regels:
+                v = fstab_velden(regel)
+                if v and x.get("uuid") and v[0] == f"UUID={x['uuid']}":
+                    regels = zonder_setos(regels, v[1])
+        if regels != fstab():
+            schrijf_fstab(regels)
+        for x in reversed(list(alles(b))):
+            voer("wipefs", "--all", x["path"])
+        voer("sfdisk", "--wipe", "always", "--wipe-partitions", "always", b["path"], invoer="label: gpt\n,,L\n", tijd=120)
+        wacht_udev()
+        deel = None
+        for _ in range(20):
+            kind = next((k for k in blokken() if k["name"] == b["name"]), {}).get("children") or []
+            if kind and os.path.exists(kind[0]["path"]):
+                deel = kind[0]["path"]
+                break
+            time.sleep(0.5)
+        if not deel:
+            raise Fout("De nieuwe indeling is gemaakt, maar de partitie verscheen niet. Start de server opnieuw op.")
+        voer("mkfs.ext4", "-F", "-q", "-m", "0", "-L", label, deel, tijd=1800)
+        wacht_udev()
+        uuid = subprocess.run(["blkid", "-s", "UUID", "-o", "value", deel], capture_output=True, text=True, timeout=30).stdout.strip()
+        if not uuid:
+            raise Fout("De schijf is geformatteerd, maar aankoppelen lukte niet. Probeer het via Aankoppelen.")
+        koppel_aan(uuid, "ext4", mp)
+        print(f"Schijven: {b['path']} geformatteerd als ext4 en aangekoppeld op {mp}", flush=True)
+    else:
+        raise Fout("Onbekende actie")
+
 BESTANDEN = {"/": ("index.html", "text/html"), "/login": ("login.html", "text/html"),
              "/stijl.css": ("stijl.css", "text/css"), "/app.js": ("app.js", "text/javascript"),
              "/thema.js": ("thema.js", "text/javascript"), "/login.js": ("login.js", "text/javascript"),
@@ -381,6 +598,13 @@ class Aanvraag(BaseHTTPRequestHandler):
             if not naam:
                 return self.antwoord(401, {"fout": "Niet ingelogd"})
             return self.antwoord(200, {"gebruikers": gebruikerslijst(), "zelf": naam})
+        if pad == "/api/schijven":
+            if not self.gebruiker():
+                return self.antwoord(401, {"fout": "Niet ingelogd"})
+            try:
+                return self.antwoord(200, {"schijven": schijvenoverzicht()})
+            except Fout as f:
+                return self.antwoord(500, {"fout": str(f)})
         if pad == "/api/shares":
             if not self.gebruiker():
                 return self.antwoord(401, {"fout": "Niet ingelogd"})
@@ -402,7 +626,7 @@ class Aanvraag(BaseHTTPRequestHandler):
         if self.path == "/api/uitloggen":
             sessies.pop(self.token(), None)
             return self.antwoord(200, {}, extra=[("Set-Cookie", "setos=; Path=/; Max-Age=0")])
-        if self.path.startswith(("/api/gebruikers/", "/api/shares/")):
+        if self.path.startswith(("/api/gebruikers/", "/api/shares/", "/api/schijven/")):
             zelf = self.gebruiker()
             if not zelf:
                 return self.antwoord(401, {"fout": "Niet ingelogd"})
@@ -418,9 +642,12 @@ class Aanvraag(BaseHTTPRequestHandler):
             try:
                 with beheer_slot:
                     _, _, deel, actie = self.path.split("/", 3)
-                    beheer_shares(actie, d) if deel == "shares" else beheer(actie, d, zelf)
+                    {"shares": lambda: beheer_shares(actie, d), "schijven": lambda: beheer_schijven(actie, d, zelf)}.get(deel, lambda: beheer(actie, d, zelf))()
             except Fout as f:
                 return self.antwoord(400, {"fout": str(f)})
+            except (OSError, subprocess.SubprocessError, ValueError, KeyError) as f:
+                print("Fout bij", self.path, repr(f), flush=True)
+                return self.antwoord(500, {"fout": "Er ging iets mis op de server. Kijk in het logboek: journalctl -u setos"})
             return self.antwoord(200, {})
         if self.path != "/api/login":
             return self.antwoord(404, {"fout": "Niet gevonden"})

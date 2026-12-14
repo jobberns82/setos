@@ -71,13 +71,13 @@ function venster(titel, inhoud, actie, gevaar) {
   const ok = el('button', gevaar ? 'knop gevaar' : 'knop', actie.tekst);
   const f = el('form', '', el('h2', '', titel), ...inhoud, fout, el('div', 'knoppen', knop('Annuleren', 'knop licht', () => d.close()), ok));
   f.addEventListener('submit', async (e) => {
-    e.preventDefault(); ok.disabled = true; fout.textContent = '';
+    e.preventDefault(); ok.disabled = true; fout.textContent = ''; const tekst = ok.textContent; ok.textContent = 'Bezig…';
     try {
       const data = Object.fromEntries([...f.querySelectorAll('input, select')].map((i) => [i.name, i.type === 'checkbox' ? i.checked : i.value]));
       await actie.doe(data);
-      d.close(); await (location.hash === '#shares' ? haalShares() : haalGebruikers());
+      d.close(); await ({ '#shares': haalShares, '#schijven': haalSchijven }[location.hash] || haalGebruikers)();
     } catch (er) { fout.textContent = er.message; }
-    ok.disabled = false;
+    ok.disabled = false; ok.textContent = tekst;
   });
   d.append(f); d.addEventListener('close', () => d.remove());
   document.body.append(d); d.showModal();
@@ -167,6 +167,68 @@ async function haalShares() {
   if (r.ok) { delen = await r.json(); teken(); }
 }
 
+// ---- Schijven ----
+let schijfdata;
+const schijfIcoon = () => { const a = el('div', 'avatar'); a.append($('a[href="#schijven"] svg').cloneNode(true)); return a; };
+const deelNaam = (x) => x.label || x.naam;
+const vrijeNaam = (x) => (x.label || x.naam).replace(/[^A-Za-z0-9_-]/g, '').slice(0, 16);
+function metWaarde(i, w) { i.value = w; return i; }
+const metLabel = (tekst, i) => el('label', 'veldlabel', el('span', 'klein', tekst), i);
+const sch = (d, extra) => ({ schijf: d.naam, id: d.id, ...extra });
+
+const koppel = (d, x) => venster(`${deelNaam(x)} aankoppelen`, [
+  el('p', 'klein', 'Er wordt niets gewist. De schijf blijft ook na een herstart aangekoppeld.'),
+  metLabel('Naam van de map in /mnt', metWaarde(veld('map', 'text', 'Naam'), vrijeNaam(x)))],
+  { tekst: 'Aankoppelen', doe: (v) => stuur('koppel', sch(d, { deel: x.naam, naam: v.map }), 'schijven') });
+const ontkoppel = (d, x) => venster(`${deelNaam(x)} ontkoppelen`, [
+  el('p', 'klein', `De bestanden blijven op de schijf staan. Apps en shares die ${x.koppel} gebruiken, kunnen er dan niet meer bij.`)],
+  { tekst: 'Ontkoppelen', doe: () => stuur('ontkoppel', sch(d, { deel: x.naam }), 'schijven') });
+function wis(d) {
+  const ww = veld('wachtwoord', 'password', 'Wachtwoord'); ww.autocomplete = 'current-password';
+  venster(`${d.naam} wissen en formatteren`, [
+    el('div', 'gevaarblok', el('b', '', 'Alles op deze schijf gaat definitief verloren.'), el('span', '', 'Dit kan niet ongedaan worden gemaakt.')),
+    el('div', 'opsomming', el('span', 'klein', `${d.model || 'Schijf'} · ${d.pad} · ${maat(d.grootte)}`),
+      ...(d.delen.length ? d.delen.map((x) => el('span', 'klein', `${deelNaam(x)} · ${x.fstype || 'onbekend'} · ${maat(x.grootte)}`)) : [el('span', 'klein', 'Geen indeling gevonden')])),
+    el('p', 'klein', 'De schijf krijgt één ext4-partitie en wordt aangekoppeld in /mnt.'),
+    metLabel('Nieuwe naam van de schijf', veld('label', 'text', 'Bijvoorbeeld Films')), metLabel(`Typ ${d.naam} om te bevestigen`, veld('bevestig', 'text', d.naam)), metLabel('Je eigen wachtwoord', ww)],
+  { tekst: 'Alles wissen', doe: (v) => {
+    if (v.bevestig !== d.naam) throw new Error('De schijfnaam klopt niet');
+    if (!v.wachtwoord) throw new Error('Vul je wachtwoord in');
+    return stuur('wis', sch(d, { label: v.label, bevestig: v.bevestig, wachtwoord: v.wachtwoord }), 'schijven');
+  } }, true);
+}
+
+function schijvenPagina() {
+  if (!schijfdata) return [el('div', 'kaart', el('div', 'klein', 'Laden…'))];
+  if (schijfdata.fout) return [el('div', 'kaart', el('div', 'klein', schijfdata.fout))];
+  const kaarten = schijfdata.schijven.map((d) => {
+    const soort = [d.verbinding, d.verwisselbaar ? 'verwisselbaar' : ''].filter(Boolean).join(' · ');
+    const kop = el('div', 'persoon',
+      schijfIcoon(),
+      el('div', 'wie', el('b', '', d.model || 'Schijf'), el('span', 'klein', [d.pad, maat(d.grootte), soort].filter(Boolean).join(' · '))),
+      el('span', d.soort === 'Data' ? 'rol' : 'rol beheerder', d.soort),
+      el('div', 'acties', d.slot ? el('span', 'klein slot', d.slot) : knop('Formatteren', 'knop licht rood', () => wis(d))));
+    const delen = d.delen.map((x) => {
+      const info = [x.fstype || 'geen bestandssysteem', maat(x.grootte), x.koppel || 'niet aangekoppeld'].join(' · ');
+      const wie = el('div', 'wie', el('b', '', deelNaam(x)), el('span', 'klein', info));
+      if (x.koppel && x.totaal) wie.append(balk(100 * x.gebruikt / x.totaal), el('span', 'klein', `${maat(x.gebruikt)} van ${maat(x.totaal)} gebruikt`));
+      return el('div', 'persoon deel', el('div'), wie,
+        el('span', x.koppel ? 'rol beheerder' : 'rol', x.koppel ? 'Aangekoppeld' : x.fstype ? 'Los' : 'Leeg'),
+        el('div', 'acties',
+          x.kan_koppelen ? knop('Aankoppelen', 'knop licht', () => koppel(d, x)) : '',
+          x.kan_ontkoppelen ? knop('Ontkoppelen', 'knop licht', () => ontkoppel(d, x)) : ''));
+    });
+    return el('div', 'kaart schijf', kop, ...(delen.length ? delen : [el('div', 'persoon deel', el('div'), el('span', 'klein', 'Geen partities of bestandssysteem'))]));
+  });
+  return [el('div', 'balkje', el('span', 'klein', `${kaarten.length} ${kaarten.length === 1 ? 'schijf' : 'schijven'}`), knop('Vernieuwen', 'knop licht', haalSchijven)), ...kaarten];
+}
+async function haalSchijven() {
+  const r = await fetch('/api/schijven');
+  if (r.status === 401) return location.replace('/login');
+  schijfdata = r.ok ? await r.json() : { fout: (await r.json().catch(() => ({}))).fout || 'De schijven konden niet worden gelezen' };
+  teken();
+}
+
 function teken() {
   const links = [...document.querySelectorAll('aside .nav a')];
   const actief = links.find((a) => a.hash === location.hash) || links[0];
@@ -181,7 +243,7 @@ function teken() {
   $('#teller').hidden = !gegevens.updates;
   $('button.uit span').textContent = `Uitloggen (${gegevens.gebruiker})`;
   const pagina = actief.hash;
-  $('#inhoud').replaceChildren(...(actief === links[0] ? dashboard(gegevens) : pagina === '#gebruikers' ? gebruikers() : pagina === '#shares' ? shares() : [el('div', 'kaart', el('h2', '', naam), el('div', 'klein', 'Dit onderdeel volgt in een latere fase.'))]));
+  $('#inhoud').replaceChildren(...(actief === links[0] ? dashboard(gegevens) : pagina === '#gebruikers' ? gebruikers() : pagina === '#shares' ? shares() : pagina === '#schijven' ? schijvenPagina() : [el('div', 'kaart', el('h2', '', naam), el('div', 'klein', 'Dit onderdeel volgt in een latere fase.'))]));
 }
 
 async function haal() {
@@ -193,7 +255,7 @@ async function haal() {
   } catch { $('#sub').textContent = 'Geen verbinding met de server'; }
 }
 
-addEventListener('hashchange', () => { $('.app').classList.remove('open'); teken(); if (location.hash === '#gebruikers') haalGebruikers(); if (location.hash === '#shares') haalShares(); });
+addEventListener('hashchange', () => { $('.app').classList.remove('open'); teken(); if (location.hash === '#gebruikers') haalGebruikers(); if (location.hash === '#shares') haalShares(); if (location.hash === '#schijven') haalSchijven(); });
 $('.menuknop').addEventListener('click', (e) => { e.stopPropagation(); $('.app').classList.toggle('open'); });
 $('.hoofd').addEventListener('click', () => $('.app').classList.remove('open'));
 $('button.uit').addEventListener('click', async () => { await fetch('/api/uitloggen', { method: 'POST' }); location.replace('/login'); });
@@ -201,4 +263,5 @@ addEventListener('visibilitychange', haal);
 haal();
 if (location.hash === '#gebruikers') haalGebruikers();
 if (location.hash === '#shares') haalShares();
+if (location.hash === '#schijven') haalSchijven();
 setInterval(haal, 3000);

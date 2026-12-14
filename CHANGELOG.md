@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.4.0 (2026-12-14)
+- Schijven: overzicht, aankoppelen (blijft na herstart, via /etc/fstab met nofail), ontkoppelen, wissen en formatteren naar ext4.
+- Formatteren vraagt de exacte schijfnaam en je wachtwoord. De systeemschijf, LVM, RAID en versleuteling zijn geblokkeerd.
+
 ## 0.3.1 (2026-12-14)
 - Opgelost: SetOS startte niet op Debian (verkeerde PAM-module).
 

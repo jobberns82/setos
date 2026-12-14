@@ -15,3 +15,10 @@
 
 ## Nog te doen
 Bestanden, groepen, shares op bestaande schijven en mappen, schijven (formatteren, partitioneren, aankoppelen), rechten, apps installeren, terminal, updates, logboek, instellingen, HTTPS, apt-bron.
+
+## Veiligheidsregels Schijven (niet afzwakken)
+- Elke actie zoekt de schijf opnieuw op en vergelijkt een vingerafdruk (pad, grootte, serienummer, indeling). Wijkt die af, dan stopt de actie.
+- Geblokkeerd: elke schijf met iets aangekoppeld buiten /mnt of /media (systeem, swap), LVM, RAID, LUKS, ZFS, alleen-lezen.
+- Formatteren: alleen als niets van de schijf is aangekoppeld, met de exacte schijfnaam en het wachtwoord van wie is ingelogd (PAM).
+- /etc/fstab: SetOS wijzigt alleen regels met de markering "# SetOS" erboven. Elke wijziging bewaart eerst /etc/fstab.setos-reserve. Mislukt aankoppelen, dan gaat fstab terug.
+- Alle schijfacties staan in het logboek: journalctl -u setos.
