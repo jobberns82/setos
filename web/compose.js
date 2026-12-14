@@ -74,7 +74,7 @@
 
   // opties: { maak (appVenster), titel, naam (bestaande app of leeg), compose (bestaand bestand of leeg), nieuw, tekst, doe(naam, yaml) }
   function composeVenster(o) {
-    const st = { dienst: '', image: '', restart: 'unless-stopped', poorten: [], volumes: [], env: [], extra: {} };
+    const st = { dienst: '', image: '', restart: 'unless-stopped', poorten: [], poortenExtra: [], volumes: [], volumesExtra: [], env: [], extra: {}, boven: {} };
     let modus = o.compose ? 'yaml' : 'form';
     let yaml = o.compose || '';
     let naam = o.naam || '';
@@ -87,12 +87,15 @@
       const r = ['services:', `  ${sleutel(dienst)}:`, `    image: ${q(st.image.trim())}`];
       if (!('restart' in st.extra)) r.push(`    restart: ${q(st.restart)}`);
       const poorten = st.poorten.filter((p) => p[0] || p[1]);
-      if (poorten.length) r.push('    ports:', ...poorten.map((p) => `      - ${q(`${p[0]}:${p[1]}${p[2] === 'udp' ? '/udp' : ''}`)}`));
+      if (poorten.length || st.poortenExtra.length) r.push('    ports:', ...poorten.map((p) => `      - ${q(`${p[0]}:${p[1]}${p[2] === 'udp' ? '/udp' : ''}`)}`), ...st.poortenExtra.map((p) => `      - ${JSON.stringify(p)}`));
       const mappen = st.volumes.filter((v) => v[0] || v[1]);
-      if (mappen.length) r.push('    volumes:', ...mappen.map((v) => `      - ${q(`${v[0]}:${v[1]}${v[2] ? ':ro' : ''}`)}`));
+      // een map met extra opties (bijvoorbeeld rslave) gaat in de lange schrijfwijze; JSON is geldige YAML
+      const lang = (v) => JSON.stringify({ type: 'bind', source: v[0], target: v[1], ...(v[2] ? { read_only: true } : {}), bind: v[3] });
+      if (mappen.length || st.volumesExtra.length) r.push('    volumes:', ...mappen.map((v) => `      - ${v[3] ? lang(v) : q(`${v[0]}:${v[1]}${v[2] ? ':ro' : ''}`)}`), ...st.volumesExtra.map((v) => `      - ${JSON.stringify(v)}`));
       const env = st.env.filter((e) => e[0].trim());
       if (env.length) r.push('    environment:', ...env.map((e) => `      - ${q(`${e[0].trim()}=${e[1]}`)}`));
       for (const [k, w] of Object.entries(st.extra)) r.push(`    ${sleutel(k)}: ${JSON.stringify(w)}`);   // JSON is geldige YAML
+      for (const [k, w] of Object.entries(st.boven)) r.push(`${sleutel(k)}: ${JSON.stringify(w)}`);
       return `${r.join('\n')}\n`;
     }
 
@@ -206,12 +209,15 @@
         envVelden.push(a);
         return el('div', 'cf-rij cf-env', a, b, weg(st.env, i));
       });
-      const extra = Object.keys(st.extra);
+      const extra = [...new Set([...Object.keys(st.extra), ...Object.keys(st.boven)]),
+        ...(st.volumesExtra.length ? [`${st.volumesExtra.length} extra ${st.volumesExtra.length === 1 ? 'volume' : 'volumes'}`] : []),
+        ...(st.poortenExtra.length ? [`${st.poortenExtra.length} extra ${st.poortenExtra.length === 1 ? 'poort' : 'poorten'}`] : []),
+        ...st.volumes.filter((v) => v[3]).map((v) => `opties bij ${v[1]} (${Object.values(v[3]).join(', ')})`)];
       inhoud.replaceChildren(
         el('label', 'cf-veld', el('span', 'klein', 'Image'), beeldVeld),
         el('label', 'cf-veld', el('span', 'klein', 'Herstarten'), restart),
         sectie('Poorten', 'Met welke poort open je de app op deze server?', poorten, 'Poort toevoegen', () => { st.poorten.push(['', '', 'tcp']); tekenForm(); }),
-        sectie('Mappen', 'Welke map op de server gebruikt de app, en waar ziet de app die?', mappen, 'Map toevoegen', () => { st.volumes.push(['', '', false]); tekenForm(); }),
+        sectie('Mappen', 'Welke map op de server gebruikt de app, en waar ziet de app die?', mappen, 'Map toevoegen', () => { st.volumes.push(['', '', false, null]); tekenForm(); }),
         sectie('Variabelen', 'Instellingen van de app, zoals een gebruikersnaam.', env, 'Variabele toevoegen', () => { st.env.push(['', '']); tekenForm(); }),
         extra.length ? el('p', 'klein', `Overige instellingen uit het bestand blijven ongewijzigd bewaard: ${extra.join(', ')}. Wijzigen kan in de weergave Compose.`) : '',
         nota);
@@ -240,7 +246,7 @@
         try {
           const j = await post('lees', { compose: yaml });
           if (!j.kan) { nota.textContent = ''; uitslag.replaceChildren(el('p', 'klein waarschuw', j.reden)); return; }
-          Object.assign(st, j.formulier);
+          Object.assign(st, { poortenExtra: [], volumesExtra: [], boven: {} }, j.formulier);
           st.restart = j.formulier.restart;
           if (j.weggelaten.length) nota.textContent = `Weggelaten: ${j.weggelaten.join(', ')} (instellingen van ZimaOS die hier niet nodig zijn).`;
           modus = 'form';

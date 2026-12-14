@@ -986,6 +986,7 @@ def controleer_compose(map_, tekst):
         if os.path.exists(proef):
             os.remove(proef)
 
+PROEFNAAM = "setosproef"   # projectnaam in de proefrun; komt voor in namen van volumes en netwerken
 SENTINEL = "/__SETOS_APPDATA__"   # staat in de proefrun op de plek van ${APPDATA}
 
 def lees_compose(tekst):
@@ -996,7 +997,7 @@ def lees_compose(tekst):
     try:
         p = os.path.join(tmp, "docker-compose.proef.yml")
         schrijf(p, tekst)
-        r = subprocess.run(compose() + ["-f", p, "config", "--format", "json"], cwd=tmp, capture_output=True, text=True,
+        r = subprocess.run(compose() + ["-p", PROEFNAAM, "-f", p, "config", "--format", "json"], cwd=tmp, capture_output=True, text=True,
                            timeout=60, env={**os.environ, "APPDATA": SENTINEL})
         if r.returncode:
             raise Fout(compose_fout(r))
@@ -1056,29 +1057,24 @@ def valideer_compose(d):
     return {"fouten": fouten, "waarschuwingen": waarsch}
 
 def compose_naar_formulier(d):
-    """Vertaalt een compose-bestand met één service naar de velden van het formulier. Wat het formulier niet kent, blijft ongemoeid in 'extra'."""
+    """Vertaalt een compose-bestand met één service naar de velden van het formulier.
+    Wat het formulier niet kent (andere volumes, poortbereiken, netwerken, healthcheck, enzovoort) blijft ongemoeid bewaard."""
     cfg = lees_compose(str(d.get("compose", "")))
     diensten = cfg.get("services") or {}
     if len(diensten) != 1:
         return {"kan": False, "reden": "Het bestand heeft meer dan één service. Dat kan alleen in de weergave Compose."}
     (dienst, s), = diensten.items()
-    redenen = []
-    if any(k not in ("name", "services", "networks") and not k.startswith("x-") for k in cfg):
-        redenen.append("het bestand heeft eigen volumes, secrets of configs")
-    nw = cfg.get("networks") or {}
-    if any(k != "default" for k in nw):
-        redenen.append("het bestand heeft eigen netwerken")
-    poorten, mappen = [], []
+    poorten, poorten_extra, mappen, mappen_extra = [], [], [], []
     for p in s.get("ports") or []:
-        if p.get("host_ip") or not str(p.get("published", "")).isdigit() or not p.get("target"):
-            redenen.append("een poort met een bereik of een eigen adres")
-            continue
-        poorten.append([str(p["published"]), str(p["target"]), p.get("protocol", "tcp")])
+        if p.get("host_ip") or not str(p.get("published", "")).isdigit() or not p.get("target") or set(p) - {"mode", "target", "published", "protocol"}:
+            poorten_extra.append(p)
+        else:
+            poorten.append([str(p["published"]), str(p["target"]), p.get("protocol", "tcp")])
     for v in s.get("volumes") or []:
-        if v.get("type") != "bind" or not v.get("source") or v.get("bind") or set(v) - {"type", "source", "target", "read_only", "bind"}:
-            redenen.append("een volume dat geen gewone map is")
-            continue
-        mappen.append([v["source"], v["target"], bool(v.get("read_only"))])
+        if v.get("type") != "bind" or not v.get("source") or set(v) - {"type", "source", "target", "read_only", "bind"}:
+            mappen_extra.append(v)
+        else:
+            mappen.append([v["source"], v["target"], bool(v.get("read_only")), v.get("bind") or None])
     omgeving = s.get("environment") or {}
     env = [[k, "" if w is None else str(w)] for k, w in omgeving.items()]
     restart = s.get("restart") or "no"
@@ -1091,10 +1087,20 @@ def compose_naar_formulier(d):
         if k == "networks" and set(w) <= {"default"}:
             continue
         extra[k] = w
-    if redenen:
-        return {"kan": False, "reden": "Dit bestand past niet in het formulier: " + ", ".join(sorted(set(redenen))) + ". Gebruik de weergave Compose."}
+    boven = {k: w for k, w in cfg.items() if k not in ("name", "services", "networks") and not k.startswith("x-") and w}
+    nw = {k: w for k, w in (cfg.get("networks") or {}).items() if k != "default"}
+    if nw:
+        boven["networks"] = nw
+    for soort in ("volumes", "networks"):   # namen en lege velden die Docker Compose zelf toevoegt weer weghalen
+        for k, w in (boven.get(soort) or {}).items():
+            if isinstance(w, dict):
+                if w.get("name") == f"{PROEFNAAM}_{k}":
+                    w.pop("name")
+                for leeg in [x for x, y in w.items() if y in ({}, None)]:
+                    w.pop(leeg)
     uit = {"dienst": dienst, "image": s.get("image", ""), "restart": restart if "restart" not in extra else "no",
-           "poorten": poorten, "volumes": mappen, "env": env, "extra": extra}
+           "poorten": poorten, "poortenExtra": poorten_extra, "volumes": mappen, "volumesExtra": mappen_extra,
+           "env": env, "extra": extra, "boven": boven}
     uit = json.loads(json.dumps(uit).replace(SENTINEL, "${APPDATA}"))
     return {"kan": True, "formulier": uit, "weggelaten": sorted(k for k in cfg if k.startswith("x-"))}
 

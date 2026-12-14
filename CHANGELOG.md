@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.8.1 (2026-12-14)
+- Apps: het formulier opent nu elk compose-bestand met één service, ook met mapopties zoals rslave, extra volumes, poortbereiken, eigen netwerken en healthchecks. Wat het formulier niet kent, blijft ongewijzigd bewaard (de lijst staat onder het formulier). Eerder werd zo'n bestand ten onrechte geweigerd.
+
 ## 0.8.0 (2026-12-14)
 - Shares: een bestaande map of hele schijf delen via SMB, naast de eigen lege share in /srv/setos. Je kiest de map in een verkenner, geeft de share een naam en stelt per gebruiker lezen of schrijven in.
 - De bestanden worden niet aangeraakt: eigenaar en rechten blijven zoals ze zijn. Via het netwerk werkt de share als de eigenaar van de map.
