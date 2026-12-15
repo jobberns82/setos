@@ -4,7 +4,6 @@ import grp, hashlib, tempfile, urllib.parse, urllib.request, ipaddress, json, os
 from http import cookies
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import PAM   # uit het Debian-pakket python3-pam
-import containers
 
 HIER = os.path.dirname(os.path.abspath(__file__))
 WEB = os.environ.get("SETOS_WEB") or os.path.join(HIER, "..", "web")
@@ -988,7 +987,7 @@ def appslijst():
         bezig = next((t for t in taken.values() if t.get("app") == naam and not t["klaar"]), None)
         uit.append({"naam": naam, "containers": len(cs), "draait": draait, "poorten": poorten,
                     "status": "bezig" if bezig else "actief" if cs and draait == len(cs) else "deels" if draait else "gestopt",
-                    "data": os.path.join(lees_env(naam).get("APPDATA", "")), "update": containers.app_update(naam) if cs else False, **app_meta(naam)})
+                    "data": os.path.join(lees_env(naam).get("APPDATA", "")), **app_meta(naam)})
     return uit
 
 def lees_env(naam):
@@ -1199,65 +1198,6 @@ def beheer_apps(actie, d, zelf):
     if actie == "wijzig":
         controleer_compose(m, str(d.get("compose", "")))
         return app_taak(naam, [["up", "-d", "--remove-orphans"]], zelf)
-    if actie == "bijwerken":
-        return containers.update_app(naam, zelf)
-    stappen = {"start": [["up", "-d"]], "stop": [["stop"]], "herstart": [["restart"]]}.get(actie)
-    if stappen:
-        return app_taak(naam, stappen, zelf)
-    if actie == "verwijder":
-        if any(t.get("app") == naam and not t["klaar"] for t in taken.values()):
-            raise Fout("Met deze app is al iets bezig")
-        data = lees_env(naam).get("APPDATA", "")
-        ook_data = d.get("data") is True
-        if ook_data and not controleer(zelf, str(d.get("wachtwoord", ""))):
-            time.sleep(2)
-            raise Fout("Het wachtwoord klopt niet")
-        r = dc(naam, "down", tijd=300)
-        if r.returncode:
-            raise Fout("Stoppen is niet gelukt: " + ((r.stderr or r.stdout).strip().splitlines() or [""])[-1][:200])
-        shutil.rmtree(m)
-        containers.vergeet_app(naam)
-        basis = appdata()
-        if ook_data and data and basis and os.path.realpath(data).startswith(os.path.realpath(basis) + os.sep):
-            shutil.rmtree(data, ignore_errors=True)
-        print(f"Apps: {zelf} verwijderde {naam}" + (" met appdata" if ook_data else ""), flush=True)
-        return None
-    raise Fout("Onbekende actie")
-
-def appnamen():
-    try:
-        return {n for n in os.listdir(APPS_MAP) if APP_NAAM.fullmatch(n) and os.path.isfile(os.path.join(APPS_MAP, n, "docker-compose.yml"))}
-    except OSError:
-        return set()
-
-def beheer_containers(actie, d, zelf):
-    """Containers: bediening, updates en opruimen. Geeft een dict (antwoord) of een taak-id terug."""
-    try:
-        if actie in ("start", "stop", "restart", "remove"):
-            return containers.doe(str(d.get("id", "")), actie) or {}
-        if actie == "controleer":
-            containers.controleer_op_achtergrond()
-            return {}
-        if actie in ("bijwerk", "terugzet"):
-            naam = str(d.get("app", ""))
-            app_map(naam)
-            if naam not in appnamen():
-                raise Fout("Dit is geen app van SetOS")
-            return {"taak": (containers.update_app if actie == "bijwerk" else containers.zet_terug)(naam, zelf)}
-        if actie == "auto":
-            if str(d.get("app", "")) not in appnamen():
-                raise Fout("Dit is geen app van SetOS")
-            return containers.zet("auto", str(d["app"]), d.get("aan") is True) or {}
-        if actie == "heal":
-            return containers.zet("heal", str(d.get("naam", "")), d.get("aan") is True) or {}
-        if actie == "overslaan":
-            return containers.overslaan(str(d.get("naam", "")), d.get("aan") is True) or {}
-        if actie == "instelling":
-            return containers.stel_in(d) or {}
-        if actie in ("images", "cache", "volumes"):
-            return containers.opruimen(actie, d, zelf) or {}
-    except subprocess.TimeoutExpired:
-        raise Fout("Docker reageert niet, probeer het later opnieuw")
     raise Fout("Onbekende actie")
 
 def beheer_bestanden(actie, d, zelf):
@@ -1447,6 +1387,61 @@ def update_installeer(zelf, d):
     return {"nieuw": nieuw}
 
 
+# Systeemupdates (apt): alleen op jouw verzoek. Het werk draait los van deze dienst (systemd-run), zodat het niet stopt als SetOS herstart.
+APT_LOG, APT_EENHEID = "/run/setos-apt.log", "setos-apt"
+APT_OPTIES = ["-y", "-o", "Dpkg::Options::=--force-confdef", "-o", "Dpkg::Options::=--force-confold"]
+
+def apt_lijst():
+    r = subprocess.run(["apt", "list", "--upgradable"], capture_output=True, text=True, timeout=120, env={**os.environ, "LANG": "C"})
+    if r.returncode:
+        raise Fout("De lijst met updates kon niet worden gelezen")
+    uit = []
+    for x in r.stdout.splitlines():
+        m = re.match(r"^([^/\s]+)/(\S+) (\S+) \S+ \[upgradable from: (\S+)\]", x)
+        if m:
+            uit.append({"naam": m[1], "nieuw": m[3], "oud": m[4], "beveiliging": "security" in m[2]})
+    updates["aantal"] = len(uit)
+    return sorted(uit, key=lambda u: (not u["beveiliging"], u["naam"]))
+
+def apt_bezig():
+    r = subprocess.run(["systemctl", "is-active", APT_EENHEID], capture_output=True, text=True, timeout=10)
+    return r.stdout.strip() in ("active", "activating")
+
+def apt_taak():
+    regels = lees(APT_LOG).splitlines()
+    if not regels:
+        return {"stand": "geen"}
+    soort = next((r.split(":", 1)[1] for r in regels if r.startswith("SETOS-TAAK:")), "")
+    klaar = next((r for r in reversed(regels) if r.startswith("SETOS-KLAAR:")), "")
+    bezig = apt_bezig() and not klaar
+    stand = "bezig" if bezig else "klaar" if klaar == "SETOS-KLAAR:0" else "fout"
+    return {"stand": stand, "soort": soort, "log": [r for r in regels if not r.startswith("SETOS-")][-60:]}
+
+def apt_status():
+    taak = apt_taak()
+    lijst = None   # tijdens een update niet opnieuw lezen: de lijst verandert dan toch nog
+    if taak["stand"] != "bezig":
+        try:
+            lijst = apt_lijst()
+        except (Fout, OSError, subprocess.SubprocessError):
+            lijst = None
+    return {"lijst": lijst, "taak": taak, "herstart": os.path.exists("/var/run/reboot-required")}
+
+def apt_start(actie, zelf):
+    if actie not in ("zoek", "bijwerk"):
+        raise Fout("Onbekende actie")
+    if not shutil.which("systemd-run") or not shutil.which("apt-get"):
+        raise Fout("Dit systeem gebruikt geen apt")
+    if apt_bezig():
+        raise Fout("Er is al een update bezig")
+    opdracht = ("apt-get update" if actie == "zoek" else "apt-get " + " ".join(APT_OPTIES) + " full-upgrade")
+    subprocess.run(["systemd-run", "--unit", APT_EENHEID, "--collect", "-p", f"StandardOutput=truncate:{APT_LOG}", "-p", "StandardError=inherit",
+                    "-E", "LANG=C", "-E", "DEBIAN_FRONTEND=noninteractive", "/bin/sh", "-c",
+                    f"echo SETOS-TAAK:{actie}; {opdracht}; echo SETOS-KLAAR:$?"], check=True, capture_output=True, timeout=30)
+    print("Systeemupdates:", zelf, "start", actie, flush=True)
+    return {}
+
+
 class Aanvraag(BaseHTTPRequestHandler):
     server_version, sys_version, timeout = "SetOS", "", 30
 
@@ -1569,6 +1564,10 @@ class Aanvraag(BaseHTTPRequestHandler):
             if not naam:
                 return self.antwoord(401, {"fout": "Niet ingelogd"})
             return self.antwoord(200, {**status(), "gebruiker": naam, "versie": versie()})
+        if pad == "/api/updates/systeem":
+            if not self.gebruiker():
+                return self.antwoord(401, {"fout": "Niet ingelogd"})
+            return self.antwoord(200, apt_status())
         if pad == "/api/updates/setos":
             if not self.gebruiker():
                 return self.antwoord(401, {"fout": "Niet ingelogd"})
@@ -1596,7 +1595,7 @@ class Aanvraag(BaseHTTPRequestHandler):
                 return self.antwoord(404, {"fout": "Geen logo"})
             soort = {"png": "image/png", "jpg": "image/jpeg", "gif": "image/gif", "webp": "image/webp", "svg": "image/svg+xml"}[lp.rsplit(".", 1)[1]]
             return self.antwoord(200, inhoud, soort, extra=[("Content-Security-Policy", "sandbox; default-src 'none'; style-src 'unsafe-inline'")])
-        if pad in ("/api/apps", "/api/apps/compose", "/api/apps/logboek"):
+        if pad in ("/api/apps", "/api/apps/compose"):
             if not self.gebruiker():
                 return self.antwoord(401, {"fout": "Niet ingelogd"})
             naam = urllib.parse.parse_qs(urllib.parse.urlsplit(self.path).query).get("naam", [""])[0]
@@ -1613,33 +1612,11 @@ class Aanvraag(BaseHTTPRequestHandler):
                                                            + [{"pad": "systeem", "naam": "Systeemschijf", "vrij": shutil.disk_usage("/").free}]})
                 if pad == "/api/apps/compose":
                     return self.antwoord(200, {"compose": lees(os.path.join(app_map(naam), "docker-compose.yml"))})
-                r = dc(naam, "logs", "--tail", "200", "--no-color", tijd=30)
-                return self.antwoord(200, {"logboek": (r.stdout + r.stderr)[-60000:]})
+                return self.antwoord(404, {"fout": "Niet gevonden"})
             except Fout as f:
                 return self.antwoord(400, {"fout": str(f)})
             except (OSError, subprocess.SubprocessError):
                 return self.antwoord(400, {"fout": "Dat kon niet worden gelezen"})
-        if pad.startswith("/api/containers"):
-            if not self.gebruiker():
-                return self.antwoord(401, {"fout": "Niet ingelogd"})
-            q = urllib.parse.parse_qs(urllib.parse.urlsplit(self.path).query)
-            try:
-                if pad == "/api/containers":
-                    return self.antwoord(200, containers.overzicht())
-                if pad == "/api/containers/logs":
-                    return self.antwoord(200, {"logboek": containers.logs(q.get("id", [""])[0], q.get("tail", ["300"])[0])})
-                if pad == "/api/containers/opruimen":
-                    return self.antwoord(200, containers.schijfgebruik())
-                if pad == "/api/containers/terminal":
-                    herkomst = self.headers.get("Origin")
-                    if not herkomst or herkomst.split("://", 1)[-1] != self.headers.get("Host"):
-                        return self.antwoord(403, {"fout": "Verkeerde herkomst"})
-                    return containers.terminal(self, q.get("id", [""])[0], int(q.get("c", ["80"])[0]), int(q.get("r", ["24"])[0]))
-            except Fout as f:
-                return self.antwoord(400, {"fout": str(f)})
-            except (OSError, subprocess.SubprocessError, ValueError):
-                return self.antwoord(400, {"fout": "Dat kon niet worden gelezen"})
-            return self.antwoord(404, {"fout": "Niet gevonden"})
         if pad == "/api/taak":
             if not self.gebruiker():
                 return self.antwoord(401, {"fout": "Niet ingelogd"})
@@ -1701,7 +1678,7 @@ class Aanvraag(BaseHTTPRequestHandler):
             except (OSError, subprocess.SubprocessError) as f:
                 print("Fout bij", self.path, repr(f), flush=True)
                 return self.antwoord(500, {"fout": "Er ging iets mis op de server. Kijk in het logboek: journalctl -u setos"})
-        if self.path in ("/api/updates/controleer", "/api/updates/installeer"):
+        if self.path in ("/api/updates/controleer", "/api/updates/installeer", "/api/updates/systeem/zoek", "/api/updates/systeem/bijwerk"):
             zelf = self.gebruiker()
             if not zelf:
                 return self.antwoord(401, {"fout": "Niet ingelogd"})
@@ -1713,26 +1690,9 @@ class Aanvraag(BaseHTTPRequestHandler):
                 if not isinstance(d, dict):
                     raise ValueError
                 with beheer_slot:
+                    if self.path.startswith("/api/updates/systeem/"):
+                        return self.antwoord(200, apt_start(self.path.rsplit("/", 1)[1], zelf))
                     return self.antwoord(200, update_status(True) if self.path.endswith("controleer") else update_installeer(zelf, d))
-            except ValueError:
-                return self.antwoord(400, {"fout": "Ongeldige aanvraag"})
-            except Fout as f:
-                return self.antwoord(400, {"fout": str(f)})
-            except (OSError, subprocess.SubprocessError) as f:
-                print("Fout bij", self.path, repr(f), flush=True)
-                return self.antwoord(500, {"fout": "Er ging iets mis op de server. Kijk in het logboek: journalctl -u setos"})
-        if self.path.startswith("/api/containers/"):
-            zelf = self.gebruiker()
-            if not zelf:
-                return self.antwoord(401, {"fout": "Niet ingelogd"})
-            try:
-                lengte = int(self.headers.get("Content-Length", 0))
-                if not 0 < lengte <= 65536 or "application/json" not in self.headers.get("Content-Type", ""):
-                    raise ValueError
-                d = json.loads(self.rfile.read(lengte))
-                if not isinstance(d, dict):
-                    raise ValueError
-                return self.antwoord(200, beheer_containers(self.path.rsplit("/", 1)[1], d, zelf))
             except ValueError:
                 return self.antwoord(400, {"fout": "Ongeldige aanvraag"})
             except Fout as f:
@@ -1813,5 +1773,4 @@ if __name__ == "__main__":
             bewaar_shares(lees_shares())
         except (Fout, OSError) as f:
             print("Samba instellen is niet gelukt:", f, flush=True)
-    containers.init(Fout=Fout, schrijf=schrijf, appnamen=appnamen, app_taak=app_taak, taken=taken, wachtwoord_ok=controleer)
     ThreadingHTTPServer(("0.0.0.0", POORT), Aanvraag).serve_forever()

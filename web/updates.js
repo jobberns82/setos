@@ -4,6 +4,9 @@
   let data = null;
   let bezig = null;   // { nieuw } zodra het bijwerken is gestart
   let fout = null;
+  let sys = null;     // systeemupdates (apt)
+  let sysFout = null;
+  let sysTimer = null;
   const SV = (p) => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">${p}</svg>`;
 
   async function post(pad, gegevens) {
@@ -21,6 +24,29 @@
     } catch { data = { fout: 'Geen verbinding met de server' }; }
     toonMelding();
     if (location.hash === '#updates' && !document.querySelector('dialog')) window.teken();
+  }
+  async function haalSys() {
+    try {
+      const r = await fetch('/api/updates/systeem');
+      if (r.status === 401) return location.replace('/login');
+      const d = await r.json();
+      sys = { ...d, lijst: d.lijst || (sys && sys.lijst) || null };
+    } catch { sysFout = 'Geen verbinding met de server'; }
+    clearTimeout(sysTimer);
+    if (sys && sys.taak.stand === 'bezig') sysTimer = setTimeout(haalSys, 2000);
+    if (location.hash === '#updates' && !document.querySelector('dialog')) window.teken();
+  }
+  async function sysActie(a) {
+    sysFout = null;
+    try { await post('systeem/' + a, {}); } catch (e) { sysFout = e.message; }
+    if (sys) sys.taak = { stand: 'bezig', soort: a, log: [] };
+    window.teken(); haalSys();
+  }
+  function sysAlles() {
+    const n = sys.lijst ? sys.lijst.length : 0;
+    venster('Alles bijwerken', [
+      el('p', 'klein', `${n} pakket${n === 1 ? '' : 'ten'} worden bijgewerkt. Dit kan enkele minuten duren en loopt door als je de pagina sluit. Soms is daarna een herstart van de server nodig.`),
+    ], { tekst: 'Alles bijwerken', doe: () => sysActie('bijwerk') });
   }
   async function controleer() {
     fout = null;
@@ -83,7 +109,29 @@
         inhoud.push(el('div', 'upd-regel', el('span', 'klein', `Vorige versie: ${data.vorige}`), t));
       }
     }
-    return [el('div', 'kaart ctlijst', kop, ...inhoud)];
+    return [el('div', 'kaart ctlijst', kop, ...inhoud), sysKaart()];
+  }
+  function sysKaart() {
+    if (!sys) { haalSys(); return el('div', 'kaart ctlijst', el('div', 'upd-regel', 'Systeemupdates laden…')); }
+    const bezigNu = sys.taak.stand === 'bezig';
+    const kop = el('div', 'ct-bar', el('div', 'ct-barinfo', el('b', '', 'Systeem'),
+      el('span', 'klein', bezigNu ? (sys.taak.soort === 'zoek' ? 'Controleren…' : 'Bijwerken…') : sys.lijst ? (sys.lijst.length ? `${sys.lijst.length} updates beschikbaar` : 'Alles is bijgewerkt') : 'Onbekend')));
+    const acties = el('div', 'ct-acties');
+    const verse = el('button', 'ib'); verse.type = 'button'; verse.title = 'Nu controleren'; verse.setAttribute('aria-label', 'Nu controleren'); verse.disabled = bezigNu;
+    verse.innerHTML = SV('<path d="M20 11a8 8 0 0 0-14-4L4 9M4 4v5h5M4 13a8 8 0 0 0 14 4l2-2M20 20v-5h-5"/>');
+    verse.addEventListener('click', () => sysActie('zoek'));
+    acties.append(verse);
+    if (sys.lijst && sys.lijst.length && !bezigNu) { const b = el('button', 'knop', 'Alles bijwerken'); b.type = 'button'; b.addEventListener('click', sysAlles); acties.append(b); }
+    kop.append(acties);
+    const inhoud = [];
+    if (sysFout) inhoud.push(el('div', 'upd-regel waarschuw', sysFout));
+    if (sys.herstart && !bezigNu) inhoud.push(el('div', 'upd-regel waarschuw', 'De server moet opnieuw opstarten om alle updates te gebruiken.'));
+    if (sys.taak.stand === 'fout') inhoud.push(el('div', 'upd-regel waarschuw', 'De laatste actie is niet gelukt. Zie de uitvoer hieronder.'));
+    if (sys.taak.stand !== 'geen' && sys.taak.log && sys.taak.log.length && (bezigNu || sys.taak.stand === 'fout' || sys.taak.soort === 'bijwerk'))
+      inhoud.push(el('pre', 'upd-notities', sys.taak.log.join('\n')));
+    if (!bezigNu && sys.lijst) for (const u of sys.lijst)
+      inhoud.push(el('div', 'upd-regel', el('span', '', u.naam + (u.beveiliging ? ' · beveiliging' : '')), el('span', 'klein', `${u.oud} → ${u.nieuw}`)));
+    return el('div', 'kaart ctlijst', kop, ...inhoud);
   }
   addEventListener('hashchange', toonMelding);
   haalUpdates(); setInterval(haalUpdates, 30 * 60 * 1000);

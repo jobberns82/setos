@@ -7,7 +7,6 @@ T=$(mktemp -d)
 trap 'rm -rf "$T"' EXIT
 chmod 755 "$T"
 install -Dm755 app/server.py "$T/usr/lib/setos/server.py"
-install -Dm644 app/containers.py "$T/usr/lib/setos/containers.py"
 install -Dm644 VERSIE "$T/usr/lib/setos/VERSIE"
 for f in web/*; do install -Dm644 "$f" "$T/usr/share/setos/$f"; done
 install -Dm644 pakket/setos.service "$T/usr/lib/systemd/system/setos.service"

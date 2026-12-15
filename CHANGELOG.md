@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.17.0 (2026-12-15)
+- Opgeruimd: de containerbeheer-code uit setOS is weg (herstarten, logs, terminal, opruimen, automatisch bijwerken en herstellen). Dat doet Dock. setOS doet niets meer automatisch: alleen op jouw klik.
+- Apps: de acties bijwerken, starten, stoppen, herstarten en verwijderen zijn uit setOS gehaald; aanmaken en bewerken (compose, naam, adres, logo) blijven.
+- Updates: nieuwe kaart Systeem met de beschikbare apt-updates (beveiliging bovenaan), een knop om te controleren en Alles bijwerken met een bevestiging en live uitvoer. Het werk draait los van setOS en loopt door als je de pagina sluit. Meldt als de server moet herstarten.
+
 ## 0.16.0 (2026-12-15)
 - Schijven: elke schijf staat in een eigen veld met het model (de fabrikant zit daarin) en de capaciteit. Een klik opent de pagina van die schijf, geen pop-up en geen uitgeklapte regel. Daar staan de gegevens (fabrikant, model, serienummer, pad, verbinding, type, status), de partities met aankoppelen en ontkoppelen, en formatteren.
 

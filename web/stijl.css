@@ -443,3 +443,9 @@ dialog .upd-notities{max-height:46vh;overflow:auto;margin:0;padding:12px 14px;bo
 .hoofd main .kaart .splijst{border:0;border-radius:0} .ds-titel{margin:0;padding:14px 18px 6px}
 .ds-wis{display:flex;align-items:center;justify-content:space-between;gap:14px} .ds-wis .wie{display:flex;flex-direction:column}
 .hoofd main .kaart .sprij{padding:10px 18px;min-height:46px}
+
+/* 0.17.0: koppen van de updatekaarten */
+.hoofd main .kaart.ctlijst>.ct-bar{padding:12px 14px;gap:12px;align-items:center}
+.hoofd main .kaart.ctlijst>.ct-bar .ct-acties{display:flex;align-items:center;gap:8px}
+.hoofd main .kaart.ctlijst>.ct-bar .knop{padding:6px 12px;min-height:0}
+.hoofd main .kaart.ctlijst .upd-notities{margin:0;border-top:1px solid var(--line);border-radius:0;max-height:260px;overflow:auto;padding:12px 14px}
