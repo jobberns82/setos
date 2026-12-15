@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.24.4 (15 december 2026)
+
+- Nieuwe app: een compose met een verplichte variabele, zoals `${NAAM:?uitleg}`, wordt nu gewoon in het formulier gelezen. Eerder bleef het formulier leeg met de foutmelding "required variable is missing a value". De variabele blijft ongewijzigd in de compose staan.
+
 ## 0.24.3 (15 december 2026)
 
 - Nieuwe app: compose en formulier lopen beter mee. Een map met een eigen pad komt nu als gewone regel `pad:pad` in de compose, niet meer als lange schrijfwijze.
