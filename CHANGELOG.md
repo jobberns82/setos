@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.24.1 (15 december 2026)
+
+- Dashboard: de rij met de meest gebruikte apps staat nu onder Schijven en Status.
+
 ## 0.24.0 (15 december 2026)
 
 - Dashboard: ronde meters voor processor, geheugen, temperatuur en systeemschijf, plus een tegel Netwerk met download en upload in Mbps. De meters bewegen soepel mee. De schaal van het netwerk volgt de snelheid van de netwerkkaart (anders 1 Gbit/s).

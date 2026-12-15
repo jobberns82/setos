@@ -79,8 +79,8 @@ function dashboard(d) {
   werkMeters(d);
   return [
     meters.doos,
-    ...(window.appsAPI ? window.appsAPI.dashboardRij() : []),
     el('div', 'dash2', schijven, stat),
+    ...(window.appsAPI ? window.appsAPI.dashboardRij() : []),
   ];
 }
 
