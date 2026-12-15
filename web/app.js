@@ -49,11 +49,28 @@ let meters = null;
 function bouwMeters() {
   const tegel = (titel, breed) => { const m = meterRond(); const onder = el('div', 'klein mtr-onder'); return { m, onder, doos: el('div', `kaart mtr-tegel${breed ? ' breed' : ''}`, el('div', 'klein mtr-titel', titel), m.doos, onder) }; };
   const cpu = tegel('Processor'), mem = tegel('Geheugen'), temp = tegel('Temperatuur'), sch = tegel('Systeemschijf');
-  const dl = meterRond(), ul = meterRond(); const netOnder = el('div', 'klein mtr-onder');
-  const net = el('div', 'kaart mtr-tegel breed', el('div', 'klein mtr-titel', 'Netwerk'),
-    el('div', 'mtr-twee', el('div', 'mtr-kolom', dl.doos, el('span', 'klein', 'Download')), el('div', 'mtr-kolom', ul.doos, el('span', 'klein', 'Upload'))), netOnder);
-  ul.doos.classList.add('tweede');
-  meters = { cpu, mem, temp, sch, dl, ul, netOnder, doos: el('div', 'meters', cpu.doos, mem.doos, temp.doos, sch.doos, net) };
+  const net = netTegel();
+  meters = { cpu, mem, temp, sch, net, doos: el('div', 'meters', cpu.doos, mem.doos, temp.doos, sch.doos, net.doos) };
+}
+// Netwerk heeft geen maximum, dus geen meter: per richting een pijl en de snelheid als getal (even groot als bij de meters).
+// De pijl is grijs en stil zonder verkeer en gaat steeds sneller bewegen naarmate er meer verkeer is; het getal telt soepel naar de nieuwe waarde.
+function netRij(pijl, klasse) {
+  const p = el('span', `net-pijl ${klasse}`, pijl); const waarde = el('b', 'mtr-waarde net-w', '0,0'); const eenheid = el('span', 'mtr-eenheid net-e', 'Mbps');
+  let huidig = 0, klok = 0;
+  const toon = (m) => { waarde.textContent = mbps(m * 1e6 / 8); };
+  return { doos: el('div', 'net-rij2', p, waarde, eenheid),
+    zet(bytes) {
+      const doel = bytes * 8 / 1e6, van = huidig, t0 = performance.now();
+      p.dataset.niveau = doel < 0.1 ? 0 : doel < 10 ? 1 : doel < 100 ? 2 : 3;
+      cancelAnimationFrame(klok);
+      const stap = (t) => { const f = Math.min(1, (t - t0) / 700); huidig = van + (doel - van) * (1 - (1 - f) ** 3); toon(huidig); if (f < 1) klok = requestAnimationFrame(stap); };
+      klok = requestAnimationFrame(stap);
+    } };
+}
+function netTegel() {
+  const dl = netRij('↓', ''), ul = netRij('↑', 'tweede');
+  return { doos: el('div', 'kaart mtr-tegel breed net-tegel', el('div', 'klein mtr-titel', 'Netwerk'), el('div', 'net-twee', dl.doos, ul.doos)),
+    zet(n) { n = n || { in: 0, uit: 0 }; dl.zet(n.in); ul.zet(n.uit); } };
 }
 const toestand = (p, warn = 80, slecht = 92) => (p >= slecht ? 'slecht' : p >= warn ? 'let' : '');
 const mbps = (bytes) => { const m = (bytes * 8) / 1e6; return m >= 100 ? String(Math.round(m)) : m >= 10 ? getal(m) : (Math.round(m * 10) / 10).toLocaleString('nl-NL', { minimumFractionDigits: 1 }); };
@@ -66,9 +83,7 @@ function werkMeters(d) {
   const t = d.temperatuur;
   meters.temp.m.zet(t === null ? 0 : t, t === null ? '–' : `${t}`, t === null ? '' : '°C', t === null ? '' : toestand(t, 70, 85)); meters.temp.onder.textContent = t === null ? 'geen sensor' : 'processor';
   if (sys) { const sp = 100 * sys.gebruikt / sys.totaal; meters.sch.m.zet(sp, `${Math.round(sp)}%`, '', toestand(sp, 85, 95)); meters.sch.onder.textContent = `${maat(sys.gebruikt)} van ${maat(sys.totaal)}`; }
-  const n = d.netwerk || { in: 0, uit: 0, snelheid: null }; const top = Math.max(n.snelheid || 1000, 100);
-  meters.dl.zet(100 * (n.in * 8 / 1e6) / top, mbps(n.in), 'Mbps'); meters.ul.zet(100 * (n.uit * 8 / 1e6) / top, mbps(n.uit), 'Mbps');
-  meters.netOnder.textContent = n.snelheid ? `schaal: ${n.snelheid >= 1000 ? `${n.snelheid / 1000} Gbit/s` : `${n.snelheid} Mbit/s`}` : 'schaal: 1 Gbit/s (snelheid van de kaart onbekend)';
+  meters.net.zet(d.netwerk);
 }
 function dashboard(d) {
   const sys = d.schijven.find((s) => s.pad === '/');

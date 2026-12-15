@@ -549,3 +549,13 @@ dialog .upd-notities{max-height:46vh;overflow:auto;margin:0;padding:12px 14px;bo
 /* waarde altijd op dezelfde hoogte (midden van de meter); de eenheid staat er los onder */
 .mtr-midden{display:block} .mtr-waarde{position:absolute;left:0;right:0;top:50px;transform:translateY(-50%);text-align:center;line-height:1} .mtr-eenheid{position:absolute;left:0;right:0;top:61px;text-align:center;line-height:1}
 .hoofd main .dash-appskop{margin-top:10px}
+/* 0.24.2 Netwerk op het dashboard: pijl omlaag en omhoog met de snelheid als getal (er is geen maximum, dus geen meter) */
+.net-twee{display:flex;flex-direction:column;justify-content:center;align-items:center;gap:14px;flex:1;width:100%}
+.net-rij2{display:grid;grid-template-columns:30px 62px 40px;align-items:center;gap:10px}
+.net-w{position:static;transform:none;text-align:right;font-variant-numeric:tabular-nums;line-height:1} .net-e{position:static;text-align:left}
+.net-pijl{width:30px;height:30px;border-radius:50%;display:grid;place-items:center;background:var(--chip);color:var(--muted);font-size:17px;font-weight:700;line-height:1;overflow:hidden;transition:color .3s}
+.net-pijl:not([data-niveau="0"]){color:var(--accent)} .net-pijl.tweede:not([data-niveau="0"]){color:var(--accent2,var(--ok))}
+.net-pijl{animation:none} .net-pijl[data-niveau="1"]{animation:net-vloei 1.6s ease-in-out infinite} .net-pijl[data-niveau="2"]{animation:net-vloei 1s ease-in-out infinite} .net-pijl[data-niveau="3"]{animation:net-vloei .55s ease-in-out infinite}
+.net-pijl.tweede{--richt:-1} .net-pijl:not(.tweede){--richt:1}
+@keyframes net-vloei{0%,100%{transform:translateY(0)}50%{transform:translateY(calc(var(--richt) * 2px))}}
+@media(prefers-reduced-motion:reduce){.net-pijl{animation:none!important}}

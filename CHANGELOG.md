@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.24.2 (15 december 2026)
+
+- Dashboard: Netwerk heeft geen meter meer (er is geen maximum), maar een pijl omlaag en omhoog met de snelheid in Mbps, even groot als de waarden in de meters. De pijl beweegt sneller naarmate er meer verkeer is, en het getal telt soepel naar de nieuwe waarde.
+
 ## 0.24.1 (15 december 2026)
 
 - Dashboard: de rij met de meest gebruikte apps staat nu onder Schijven en Status.
