@@ -537,3 +537,14 @@ dialog .upd-notities{max-height:46vh;overflow:auto;margin:0;padding:12px 14px;bo
 /* 0.23.2 Schijven: echte hdd/ssd-icoontjes en een gezondheidsstip rechtsboven op de tegel */
 .hoofd main button.sv{position:relative}
 .hoofd main button.sv{grid-template-columns:34px minmax(0,1fr) auto 14px} .sv .avatar.schijf-ico{width:34px;height:34px} .sv .avatar.schijf-ico svg{width:32px;height:32px}
+/* 0.24.0 Dashboard: ronde meters voor processor, geheugen, temperatuur, systeemschijf en netwerk (Mbps) */
+.meters{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:12px;margin-bottom:12px}
+.hoofd main .mtr-tegel{margin:0;padding:10px 14px 12px;display:flex;flex-direction:column;align-items:center;gap:4px;grid-column:span 1;min-width:0} .hoofd main .mtr-tegel.breed{grid-column:span 2}
+.mtr-titel{align-self:flex-start;font-size:.78rem;text-transform:uppercase;letter-spacing:.04em} .mtr-onder{font-size:.76rem;text-align:center;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%}
+.mtr{position:relative;width:104px;height:92px} .mtr-svg{width:104px;height:104px;display:block;margin-top:-2px}
+.mtr-spoor,.mtr-vul{fill:none;stroke-width:9;stroke-linecap:round} .mtr-spoor{stroke:var(--track)} .mtr-vul{stroke:var(--accent);transition:stroke-dasharray .6s ease,stroke .3s} .mtr-vul.let{stroke:var(--warn)} .mtr-vul.slecht{stroke:var(--bad)} .tweede .mtr-vul{stroke:var(--accent2,var(--ok))}
+.mtr-midden{position:absolute;top:0;left:0;right:0;height:100px;display:flex;flex-direction:column;align-items:center;justify-content:center;line-height:1.1} .mtr-waarde{font-size:1.2rem;font-weight:650;font-variant-numeric:tabular-nums} .mtr-eenheid{font-size:.72rem;color:var(--muted)}
+.mtr-twee{display:flex;justify-content:space-evenly;width:100%;gap:10px} .mtr-kolom{display:flex;flex-direction:column;align-items:center;gap:0}
+@media(max-width:1000px){.meters{grid-template-columns:repeat(2,minmax(0,1fr))} .hoofd main .mtr-tegel.breed{grid-column:span 2}}
+/* waarde altijd op dezelfde hoogte (midden van de meter); de eenheid staat er los onder */
+.mtr-midden{display:block} .mtr-waarde{position:absolute;left:0;right:0;top:50px;transform:translateY(-50%);text-align:center;line-height:1} .mtr-eenheid{position:absolute;left:0;right:0;top:61px;text-align:center;line-height:1}

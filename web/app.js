@@ -28,19 +28,57 @@ const tegel = (titel, waarde, onder, pct) => el('div', 'kaart', el('h2', '', tit
 const regel = (a, b, k) => el('div', 'regel', el('span', '', a), el('span', k || '', b));
 const dienstRegel = (naam, s) => regel(naam, s, s === 'actief' ? 'ok' : s === 'gestopt' ? 'warn' : 'klein');
 
+// ---- Dashboard: ronde meters. De tegels worden één keer gebouwd en daarna alleen bijgewerkt, zodat de wijzer soepel meebeweegt.
+const METER_C = 2 * Math.PI * 40, METER_BOOG = 0.75 * METER_C;
+function meterRond() {
+  const NS = 'http://www.w3.org/2000/svg';
+  const svg = document.createElementNS(NS, 'svg'); svg.setAttribute('viewBox', '0 0 100 100'); svg.setAttribute('class', 'mtr-svg');
+  const cirkel = (klasse) => { const c = document.createElementNS(NS, 'circle'); c.setAttribute('cx', 50); c.setAttribute('cy', 50); c.setAttribute('r', 40); c.setAttribute('transform', 'rotate(135 50 50)'); c.setAttribute('class', klasse); svg.append(c); return c; };
+  const spoor = cirkel('mtr-spoor'); const vul = cirkel('mtr-vul');
+  spoor.style.strokeDasharray = `${METER_BOOG} ${METER_C}`;
+  const waarde = el('b', 'mtr-waarde'); const eenheid = el('span', 'mtr-eenheid');
+  const doos = el('div', 'mtr', svg, el('div', 'mtr-midden', waarde, eenheid));
+  return { doos, zet(pct, w, e, toestand) {
+    const f = Math.max(0, Math.min(1, pct / 100));
+    vul.style.strokeDasharray = `${Math.max(f, f ? 0.012 : 0) * METER_BOOG} ${METER_C}`;
+    vul.setAttribute('class', `mtr-vul${toestand ? ' ' + toestand : ''}`);
+    waarde.textContent = w; eenheid.textContent = e || '';
+  } };
+}
+let meters = null;
+function bouwMeters() {
+  const tegel = (titel, breed) => { const m = meterRond(); const onder = el('div', 'klein mtr-onder'); return { m, onder, doos: el('div', `kaart mtr-tegel${breed ? ' breed' : ''}`, el('div', 'klein mtr-titel', titel), m.doos, onder) }; };
+  const cpu = tegel('Processor'), mem = tegel('Geheugen'), temp = tegel('Temperatuur'), sch = tegel('Systeemschijf');
+  const dl = meterRond(), ul = meterRond(); const netOnder = el('div', 'klein mtr-onder');
+  const net = el('div', 'kaart mtr-tegel breed', el('div', 'klein mtr-titel', 'Netwerk'),
+    el('div', 'mtr-twee', el('div', 'mtr-kolom', dl.doos, el('span', 'klein', 'Download')), el('div', 'mtr-kolom', ul.doos, el('span', 'klein', 'Upload'))), netOnder);
+  ul.doos.classList.add('tweede');
+  meters = { cpu, mem, temp, sch, dl, ul, netOnder, doos: el('div', 'meters', cpu.doos, mem.doos, temp.doos, sch.doos, net) };
+}
+const toestand = (p, warn = 80, slecht = 92) => (p >= slecht ? 'slecht' : p >= warn ? 'let' : '');
+const mbps = (bytes) => { const m = (bytes * 8) / 1e6; return m >= 100 ? String(Math.round(m)) : m >= 10 ? getal(m) : (Math.round(m * 10) / 10).toLocaleString('nl-NL', { minimumFractionDigits: 1 }); };
+function werkMeters(d) {
+  if (!meters) bouwMeters();
+  const sys = d.schijven.find((s) => s.pad === '/'); const g = d.geheugen;
+  meters.cpu.m.zet(d.cpu, `${d.cpu}%`, '', toestand(d.cpu)); meters.cpu.onder.textContent = `${d.kernen} kernen`;
+  const gp = 100 * g.gebruikt / g.totaal;
+  meters.mem.m.zet(gp, `${Math.round(gp)}%`, '', toestand(gp)); meters.mem.onder.textContent = `${maat(g.gebruikt)} van ${maat(g.totaal)}`;
+  const t = d.temperatuur;
+  meters.temp.m.zet(t === null ? 0 : t, t === null ? '–' : `${t}`, t === null ? '' : '°C', t === null ? '' : toestand(t, 70, 85)); meters.temp.onder.textContent = t === null ? 'geen sensor' : 'processor';
+  if (sys) { const sp = 100 * sys.gebruikt / sys.totaal; meters.sch.m.zet(sp, `${Math.round(sp)}%`, '', toestand(sp, 85, 95)); meters.sch.onder.textContent = `${maat(sys.gebruikt)} van ${maat(sys.totaal)}`; }
+  const n = d.netwerk || { in: 0, uit: 0, snelheid: null }; const top = Math.max(n.snelheid || 1000, 100);
+  meters.dl.zet(100 * (n.in * 8 / 1e6) / top, mbps(n.in), 'Mbps'); meters.ul.zet(100 * (n.uit * 8 / 1e6) / top, mbps(n.uit), 'Mbps');
+  meters.netOnder.textContent = n.snelheid ? `schaal: ${n.snelheid >= 1000 ? `${n.snelheid / 1000} Gbit/s` : `${n.snelheid} Mbit/s`}` : 'schaal: 1 Gbit/s (snelheid van de kaart onbekend)';
+}
 function dashboard(d) {
   const sys = d.schijven.find((s) => s.pad === '/');
   const g = d.geheugen;
   const schijven = el('div', 'kaart', el('h2', '', 'Schijven'), ...d.schijven.map((s) => el('div', 'drij', el('span', '', s.naam), balk(100 * s.gebruikt / s.totaal), el('span', 'klein', `${maat(s.gebruikt)} van ${maat(s.totaal)}`))));
   const up = d.updates === null ? 'onbekend' : d.updates === 0 ? 'bijgewerkt' : `${d.updates} beschikbaar`;
   const stat = el('div', 'kaart', el('h2', '', 'Status'), regel('Updates', up, d.updates ? 'warn' : 'ok'), dienstRegel('Samba', d.samba), dienstRegel('Docker', d.docker));
-  const mini = (titel, waarde, onder, pct) => el('div', 'kaart mini', el('div', 'regel', el('span', 'klein', titel), el('b', '', waarde)), balk(pct), el('div', 'klein', onder));
+  werkMeters(d);
   return [
-    el('div', 'minibalk',
-      mini('Processor', `${d.cpu}%`, `${d.kernen} kernen`, d.cpu),
-      mini('Geheugen', maat(g.gebruikt), `van ${maat(g.totaal)}`, 100 * g.gebruikt / g.totaal),
-      mini('Temperatuur', d.temperatuur === null ? '–' : `${d.temperatuur} °C`, d.temperatuur === null ? 'geen sensor' : 'processor', d.temperatuur || 0),
-      sys ? mini('Systeemschijf', maat(sys.gebruikt), `van ${maat(sys.totaal)}`, 100 * sys.gebruikt / sys.totaal) : ''),
+    meters.doos,
     ...(window.appsAPI ? window.appsAPI.dashboardRij() : []),
     el('div', 'dash2', schijven, stat),
   ];

@@ -56,6 +56,19 @@ def netwerk_tellers():
     return inn, uit
 
 
+def link_snelheid():
+    """Snelste echte netwerkkaart in Mbit/s (uit /sys); None als de kaart het niet meldt (bijvoorbeeld wifi of een virtuele kaart)."""
+    beste = None
+    for pad in glob.glob("/sys/class/net/*"):
+        naam = os.path.basename(pad)
+        if naam == "lo" or not os.path.exists(f"{pad}/device") or lees(f"{pad}/operstate").strip() != "up":
+            continue
+        w = lees(f"{pad}/speed").strip()
+        if w.isdigit() and int(w) > 0:
+            beste = max(beste or 0, int(w))
+    return beste
+
+
 def schijf_tellers():
     """Gelezen en geschreven bytes van alle hele schijven (geen partities, loop of ram)."""
     lees_b = schrijf_b = 0

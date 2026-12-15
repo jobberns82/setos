@@ -115,6 +115,7 @@ def status():
             "aan": int(float(lees("/proc/uptime", "0").split()[0])), "cpu": cpu_nu["pct"], "kernen": os.cpu_count(),
             "geheugen": {"gebruikt": mem["MemTotal"] - mem["MemAvailable"], "totaal": mem["MemTotal"]},
             "temperatuur": temperatuur(), "schijven": schijven(), "updates": updates["aantal"], "appupdates": sum(1 for r in list(appupdates.staat["resultaat"].values()) if r.get("update")),
+            "netwerk": {"in": metrics.nu.get("net_in", 0), "uit": metrics.nu.get("net_uit", 0), "snelheid": metrics.link_snelheid()},
             "samba": dienst("smbd"), "docker": dienst("docker")}
 
 NAAM = re.compile(r"[a-z_][a-z0-9_-]{0,30}")
