@@ -41,7 +41,7 @@ def lees_frames(buf):
     return uit, buf
 
 
-def sessie(h, argv, kolommen, rijen, Fout, melding=None):
+def sessie(h, argv, kolommen, rijen, Fout, melding=None, env=None):
     """Verbindt de browser met het commando argv in een eigen pseudo-terminal. h is de aanvraag (BaseHTTPRequestHandler)."""
     sleutel = h.headers.get("Sec-WebSocket-Key")
     if not sleutel or h.headers.get("Upgrade", "").lower() != "websocket":
@@ -66,7 +66,7 @@ def sessie(h, argv, kolommen, rijen, Fout, melding=None):
         def als_terminal():
             os.setsid()
             fcntl.ioctl(0, termios.TIOCSCTTY, 0)
-        proc = subprocess.Popen(argv, stdin=slaaf, stdout=slaaf, stderr=slaaf, preexec_fn=als_terminal, close_fds=True)
+        proc = subprocess.Popen(argv, stdin=slaaf, stdout=slaaf, stderr=slaaf, preexec_fn=als_terminal, close_fds=True, env=env)
         os.close(slaaf)
         buf = b""
         while proc.poll() is None:

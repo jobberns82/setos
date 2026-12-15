@@ -262,6 +262,7 @@
     });
     return xterm;
   }
+  window.laadXterm = laadXterm;
   // Heeft de app meer dan één container, kies er dan eerst een
   async function terminalKies(a) {
     const r = await fetch(`/api/apps/info?naam=${encodeURIComponent(a.naam)}`).catch(() => null);

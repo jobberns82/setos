@@ -478,3 +478,14 @@ dialog .upd-notities{max-height:46vh;overflow:auto;margin:0;padding:12px 14px;bo
 .ar-upd .knop{padding:5px 12px;min-height:0}
 .ar-auto{display:inline-flex;align-items:center;gap:6px;margin-left:auto;white-space:nowrap}
 @media(max-width:700px){.ar-upd{flex-wrap:wrap;padding-left:0}}
+
+/* 0.20.0: Terminal en Instellingen */
+.term-kaart{display:flex;flex-direction:column;gap:8px;height:calc(100vh - 150px);min-height:320px}
+.term-bar{display:flex;align-items:center;justify-content:space-between;gap:10px;min-height:32px}
+.termvak.termpagina{flex:1;height:auto;min-height:0}
+.in-kaart{display:flex;flex-direction:column;gap:10px;max-width:640px}
+.in-kaart p{margin:0}
+.in-actie{display:flex;align-items:center;gap:12px}
+.in-kaart select,.in-kaart input{max-width:100%;box-sizing:border-box;width:100%}
+.in-kaart select{font:inherit;padding:10px 12px;border:1px solid var(--line);border-radius:6px;background:var(--field);color:var(--text)}
+.in-kaart input{padding:10px 12px}

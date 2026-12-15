@@ -1317,7 +1317,8 @@ BESTANDEN = {"/": ("index.html", "text/html"), "/login": ("login.html", "text/ht
              "/stijl.css": ("stijl.css", "text/css"), "/app.js": ("app.js", "text/javascript"),
              "/thema.js": ("thema.js", "text/javascript"), "/login.js": ("login.js", "text/javascript"),
              "/icon.svg": ("icon.svg", "image/svg+xml"), "/bestanden.js": ("bestanden.js", "text/javascript"), "/apps.js": ("apps.js", "text/javascript"), "/compose.js": ("compose.js", "text/javascript"),
-             "/xterm.js": ("xterm.js", "text/javascript"), "/xterm.css": ("xterm.css", "text/css"), "/updates.js": ("updates.js", "text/javascript")}
+             "/xterm.js": ("xterm.js", "text/javascript"), "/xterm.css": ("xterm.css", "text/css"), "/updates.js": ("updates.js", "text/javascript"),
+             "/terminal.js": ("terminal.js", "text/javascript"), "/instellingen.js": ("instellingen.js", "text/javascript")}
 
 # SetOS zelf bijwerken (of terugzetten naar de vorige versie): releases op GitHub (een .deb met controlesom)
 UPDATE_BRON = os.environ.get("SETOS_UPDATE_BRON", "https://api.github.com/repos/jobberns82/setos")
@@ -1485,6 +1486,52 @@ def apt_start(actie, zelf):
     return {}
 
 
+# ---- Instellingen: servernaam, tijdzone en je eigen wachtwoord ----
+HOST = re.compile(r"[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?")
+
+def tijdzones():
+    r = subprocess.run(["timedatectl", "list-timezones"], capture_output=True, text=True, timeout=20)
+    return r.stdout.split() if r.returncode == 0 else []
+
+def tijdzone_nu():
+    r = subprocess.run(["timedatectl", "show", "-p", "Timezone", "--value"], capture_output=True, text=True, timeout=20)
+    return r.stdout.strip() if r.returncode == 0 else ""
+
+def instellingen_lezen():
+    return {"servernaam": socket.gethostname(), "tijdzone": tijdzone_nu(), "tijdzones": tijdzones()}
+
+def beheer_instellingen(actie, d, zelf):
+    if actie == "servernaam":
+        nieuw = str(d.get("servernaam", "")).strip().lower()
+        if not HOST.fullmatch(nieuw):
+            raise Fout("Gebruik kleine letters, cijfers en - (maximaal 63 tekens), niet beginnen of eindigen met -")
+        oud = socket.gethostname()
+        voer("hostnamectl", "set-hostname", nieuw)
+        try:   # Debian en Ubuntu zetten de eigen naam ook in /etc/hosts; zonder dit klaagt sudo dat de naam niet bestaat
+            regels = lees("/etc/hosts").splitlines()
+            uit = [("\t".join(["127.0.1.1" if i == 0 else (nieuw if w == oud else w) for i, w in enumerate(r.split())]) if r.startswith("127.0.1.1") else r) for r in regels]
+            if uit != regels:
+                schrijf("/etc/hosts", "\n".join(uit) + "\n")
+        except OSError:
+            pass
+        print("Servernaam", oud, "->", nieuw, "door", zelf, flush=True)
+        return
+    if actie == "tijdzone":
+        zone = str(d.get("tijdzone", ""))
+        if zone not in tijdzones():
+            raise Fout("Onbekende tijdzone")
+        voer("timedatectl", "set-timezone", zone)
+        print("Tijdzone", zone, "door", zelf, flush=True)
+        return
+    if actie == "wachtwoord":
+        huidig, nieuw = str(d.get("huidig", "")), str(d.get("nieuw", ""))
+        if not controleer(zelf, huidig):
+            raise Fout("Je huidige wachtwoord klopt niet")
+        zet_wachtwoord(zelf, nieuw)
+        print("Wachtwoord gewijzigd door", zelf, flush=True)
+        return
+    raise Fout("Onbekende actie")
+
 class Aanvraag(BaseHTTPRequestHandler):
     server_version, sys_version, timeout = "SetOS", "", 30
 
@@ -1607,6 +1654,28 @@ class Aanvraag(BaseHTTPRequestHandler):
             if not naam:
                 return self.antwoord(401, {"fout": "Niet ingelogd"})
             return self.antwoord(200, {**status(), "gebruiker": naam, "versie": versie()})
+        if pad == "/api/instellingen":
+            if not self.gebruiker():
+                return self.antwoord(401, {"fout": "Niet ingelogd"})
+            try:
+                return self.antwoord(200, instellingen_lezen())
+            except (OSError, subprocess.SubprocessError):
+                return self.antwoord(500, {"fout": "De instellingen konden niet worden gelezen"})
+        if pad == "/api/terminal":
+            if not self.gebruiker():
+                return self.antwoord(401, {"fout": "Niet ingelogd"})
+            herkomst = self.headers.get("Origin")
+            if not herkomst or herkomst.split("://", 1)[-1] != self.headers.get("Host"):
+                return self.antwoord(403, {"fout": "Verkeerde herkomst"})
+            q = urllib.parse.parse_qs(urllib.parse.urlsplit(self.path).query)
+            try:   # een gewone inlogprompt: eerst de gebruiker, dan het wachtwoord (PAM), dan zijn eigen shell
+                print("Terminal geopend door", self.gebruiker(), flush=True)
+                return wsterminal.sessie(self, ["login"], int(q.get("c", ["80"])[0]), int(q.get("r", ["24"])[0]), Fout,
+                                         env={"TERM": "xterm-256color", "LANG": "C.UTF-8", "PATH": "/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin"})
+            except Fout as f:
+                return self.antwoord(400, {"fout": str(f)})
+            except ValueError:
+                return self.antwoord(400, {"fout": "Ongeldige aanvraag"})
         if pad == "/api/updates/systeem":
             if not self.gebruiker():
                 return self.antwoord(401, {"fout": "Niet ingelogd"})
@@ -1778,7 +1847,7 @@ class Aanvraag(BaseHTTPRequestHandler):
                 return self.antwoord(400, {"fout": str(f)})
             except OSError:
                 return self.antwoord(400, {"fout": "Dat is niet gelukt"})
-        if self.path.startswith(("/api/gebruikers/", "/api/shares/", "/api/schijven/", "/api/bestanden/")):
+        if self.path.startswith(("/api/gebruikers/", "/api/shares/", "/api/schijven/", "/api/bestanden/", "/api/instellingen/")):
             zelf = self.gebruiker()
             if not zelf:
                 return self.antwoord(401, {"fout": "Niet ingelogd"})
@@ -1794,7 +1863,7 @@ class Aanvraag(BaseHTTPRequestHandler):
             try:
                 with beheer_slot:
                     _, _, deel, actie = self.path.split("/", 3)
-                    {"shares": lambda: beheer_shares(actie, d, zelf), "schijven": lambda: beheer_schijven(actie, d, zelf), "bestanden": lambda: beheer_bestanden(actie, d, zelf)}.get(deel, lambda: beheer(actie, d, zelf))()
+                    {"shares": lambda: beheer_shares(actie, d, zelf), "schijven": lambda: beheer_schijven(actie, d, zelf), "bestanden": lambda: beheer_bestanden(actie, d, zelf), "instellingen": lambda: beheer_instellingen(actie, d, zelf)}.get(deel, lambda: beheer(actie, d, zelf))()
             except Fout as f:
                 return self.antwoord(400, {"fout": str(f)})
             except (OSError, subprocess.SubprocessError, ValueError, KeyError) as f:

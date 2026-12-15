@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.20.0 (2026-12-15)
+- Terminal: een gewone inlogprompt op de server. Eerst vraagt hij om een gebruiker en dan om het wachtwoord (het standaard `login` van het systeem, dus via PAM), daarna volgt de eigen shell van die gebruiker. De sessie loopt door als je even naar een andere pagina gaat; na afmelden kun je opnieuw verbinden.
+- Instellingen: servernaam, tijdzone en je eigen wachtwoord (met controle van het huidige wachtwoord). Het wachtwoord geldt ook voor de netwerkmappen. Bij een nieuwe servernaam past setOS ook de regel 127.0.1.1 in /etc/hosts aan, zoals Debian en Ubuntu die zelf aanmaken.
+
 ## 0.19.0 (2026-12-15)
 - App-updates: setOS vergelijkt de images van elke app met de registry (alleen een HEAD-aanvraag, geen download). Dat gebeurt elke 6 uur en op de knop Nu controleren.
 - Updates-pagina: een aparte kaart Apps met de apps die een update hebben, en een knop Naar de app.
