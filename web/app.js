@@ -216,7 +216,39 @@ function wis(d) {
 
 // Schijven: één veld per schijf met fabrikant/model en capaciteit; een klik opent de pagina van die schijf met de rest.
 let gekozenSchijf = null;   // naam van de schijf waarvan de pagina open staat
-const naarSchijven = () => { gekozenSchijf = null; teken(); };
+const naarSchijven = () => { gekozenSchijf = null; smartData = {}; teken(); };
+// Schijfgezondheid (SMART): per schijf één keer opgehaald zodra de pagina opent; tijdens het installeren van smartmontools elke 3 s opnieuw
+let smartData = {}; const smartBezig = {};
+function haalSmart(naam) {
+  if (smartBezig[naam]) return;
+  smartBezig[naam] = true;
+  fetch(`/api/schijven/smart?naam=${encodeURIComponent(naam)}`).then((r) => (r.status === 401 ? location.replace('/login') : r.json())).then((d) => { smartData[naam] = d && d.stand ? d : { stand: 'fout', fout: d && d.fout }; })
+    .catch(() => { smartData[naam] = { stand: 'fout' }; })
+    .finally(() => { smartBezig[naam] = false; if (gekozenSchijf === naam) { teken(); if (smartData[naam].stand === 'installeert') setTimeout(() => gekozenSchijf === naam && haalSmart(naam), 3000); } });
+}
+async function smartInstalleer(naam) {
+  const r = await fetch('/api/schijven/smart-installeer', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' });
+  if (!r.ok) smartData[naam] = { stand: 'fout', fout: (await r.json().catch(() => ({}))).fout }; else delete smartData[naam];
+  teken();
+}
+function smartKaart(d) {
+  const s = smartData[d.naam];
+  if (!s) haalSmart(d.naam);
+  const rij = (k, v) => el('div', 'ds-rij', el('span', 'klein', k), el('span', '', v));
+  const uren = (h) => (h >= 48 ? `${getal(h / 24)} dagen (${getal(h)} uur)` : `${getal(h)} uur`);
+  let inhoud;
+  if (!s) inhoud = [el('div', 'klein', 'Laden…')];
+  else if (s.stand === 'ontbreekt') inhoud = [el('div', 'klein', 'Voor schijfgezondheid is het pakket smartmontools nodig.'), el('div', 'balkje', knop('Installeren', 'knop licht', () => smartInstalleer(d.naam)))];
+  else if (s.stand === 'installeert') inhoud = [el('div', 'klein', 'smartmontools wordt geïnstalleerd…')];
+  else if (s.stand === 'geen') inhoud = [el('div', 'klein', 'Deze schijf geeft geen SMART-gegevens door (virtuele schijf, SD-kaart of een USB-behuizing zonder SMART).')];
+  else if (s.stand === 'ok') {
+    const status = s.geslaagd === false ? el('span', 'fout', 'Slecht: de schijf meldt dat hij het zelftest niet haalt') : s.slecht ? el('span', 'warn', 'Let op: er zijn fouten gemeld') : el('span', 'ok', 'Gezond');
+    inhoud = [el('div', 'ds-lijst', el('div', 'ds-rij', el('span', 'klein', 'Gezondheid'), status),
+      s.temp != null ? rij('Temperatuur', `${s.temp} °C`) : '', s.uren != null ? rij('Aan gestaan', uren(s.uren)) : '', s.starts != null ? rij('Aantal keer opgestart', getal(s.starts)) : '',
+      s.geschreven != null ? rij('Totaal geschreven', maat(s.geschreven)) : '', ...s.waarden.map((w) => rij(w.naam, `${getal(w.waarde)}${w.eenheid ? ' ' + w.eenheid : ''}`)))];
+  } else inhoud = [el('div', 'klein', s.fout || 'De gezondheid kon niet worden gelezen.')];
+  return el('div', 'kaart', el('h2', '', 'Gezondheid (SMART)'), ...inhoud);
+}
 let schijvenBalk = null;
 function schijfPagina(d) {
   const rij = (k, v) => (v ? el('div', 'ds-rij', el('span', 'klein', k), el('span', '', v)) : '');
@@ -236,6 +268,7 @@ function schijfPagina(d) {
     el('div', 'kaart', el('h2', '', 'Gegevens'), el('div', 'ds-lijst',
       rij('Fabrikant', d.fabrikant), rij('Model', d.model), rij('Capaciteit', maat(d.grootte)), rij('Serienummer', d.serie),
       rij('Pad', d.pad), rij('Verbinding', d.verbinding), rij('Type', d.verwisselbaar ? 'Verwisselbaar' : 'Vast'), rij('Status', d.slot || 'Kan worden beheerd door SetOS'))),
+    smartKaart(d),
     el('div', 'kaart ctlijst', el('h2', 'ds-titel', 'Partities'), el('div', 'splijst', ...(delen.length ? delen : [el('div', 'klein sprij', 'Geen partities of bestandssysteem')]))),
     ...(d.slot ? [] : [el('div', 'kaart ds-wis', el('div', 'wie', el('b', '', 'Formatteren'), el('span', 'klein', 'Wist alles op deze schijf en maakt één nieuwe partitie.')), knop('Formatteren…', 'knop licht', () => wis(d)))])];
 }

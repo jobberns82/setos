@@ -21,6 +21,7 @@ Version: $V
 Architecture: all
 Maintainer: jobberns82
 Depends: python3, python3-pam, systemd, samba, util-linux, fdisk, e2fsprogs, docker.io | docker-ce, docker-cli | docker.io | docker-ce-cli, docker-compose-v2 | docker-compose-plugin | docker-compose (>= 2)
+Recommends: smartmontools
 Description: SetOS, visueel beheerpaneel voor Debian en Ubuntu
 EIND
 echo /etc/pam.d/setos > "$T/DEBIAN/conffiles"

@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.22.0 (15 december 2026)
+
+- Schijven: op de pagina van een schijf staat nu een kaart Gezondheid (SMART): beoordeling, temperatuur, bedrijfsuren, aantal starts en bij NVMe slijtage en reserve, bij SATA de belangrijkste foutteller.
+- Ontbreekt smartmontools, dan installeer je het met één knop. Het pakket staat nu als aanbevolen in de .deb.
+
 ## 0.21.0 (15 december 2026)
 
 - Nieuw: Taakbeheer. Tegels voor processor, geheugen, netwerk, schijven, temperatuur en (als aanwezig) videokaart, elk met een grafiekje van de afgelopen 24 uur. Daaronder het verbruik per app (docker stats) en de lopende processen, te sorteren.

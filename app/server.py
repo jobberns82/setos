@@ -534,6 +534,8 @@ def wacht_udev():
         time.sleep(2)
 
 def beheer_schijven(actie, d, zelf):
+    if actie == "smart-installeer":
+        return smart_installeer(zelf)
     b = zoek(d)
     reden, mt = schijfstaat(b)
     if reden:
@@ -1501,6 +1503,62 @@ def update_installeer(zelf, d):
     return {"nieuw": nieuw}
 
 
+# ---- Schijfgezondheid (SMART) via smartctl (pakket smartmontools) ----
+SMART_EENHEID = "setos-smart"
+ATA_ATTR = {5: "Verplaatste sectoren", 197: "Sectoren in afwachting", 198: "Onherstelbare sectoren", 199: "Communicatiefouten (CRC)"}
+
+def smart_installeert():
+    r = subprocess.run(["systemctl", "is-active", SMART_EENHEID], capture_output=True, text=True, timeout=10)
+    return r.stdout.strip() in ("active", "activating")
+
+def smart_installeer(zelf):
+    if shutil.which("smartctl"):
+        return
+    if not shutil.which("systemd-run") or not shutil.which("apt-get"):
+        raise Fout("Dit systeem gebruikt geen apt")
+    if smart_installeert() or apt_bezig():
+        raise Fout("Er is al een installatie of update bezig")
+    subprocess.run(["systemd-run", "--unit", SMART_EENHEID, "--collect", "-E", "LANG=C", "-E", "DEBIAN_FRONTEND=noninteractive",
+                    "apt-get", "install", "-y", "smartmontools"], check=True, capture_output=True, timeout=30)
+    print("Schijven:", zelf, "installeert smartmontools", flush=True)
+
+def smart_lees(pad, extra=()):
+    r = subprocess.run(["smartctl", "-a", "-j", *extra, pad], capture_output=True, text=True, timeout=40)
+    try:
+        return json.loads(r.stdout)   # de afsluitcode is een bitmasker en zegt ook iets bij een gezonde schijf: alleen de JSON telt
+    except ValueError:
+        return None
+
+def smart_info(naam):
+    b = next((x for x in blokken() if x["name"] == naam), None)
+    if not b:
+        raise Fout("Deze schijf bestaat niet")
+    if not shutil.which("smartctl"):
+        return {"stand": "installeert" if smart_installeert() else "ontbreekt"}
+    d = smart_lees(b["path"])
+    if d and not (d.get("smart_support") or {}).get("available") and (b.get("tran") or "") == "usb":
+        d = smart_lees(b["path"], ("-d", "sat")) or d   # veel USB-behuizingen praten SAT
+    if not d or not (d.get("smart_support") or {}).get("available"):
+        return {"stand": "geen"}   # virtuele schijf, SD-kaart of een behuizing die SMART niet doorgeeft
+    uit = {"stand": "ok", "geslaagd": (d.get("smart_status") or {}).get("passed"),
+           "temp": (d.get("temperature") or {}).get("current"), "uren": (d.get("power_on_time") or {}).get("hours"),
+           "starts": d.get("power_cycle_count"), "waarden": []}
+    nv = d.get("nvme_smart_health_information_log")
+    if nv:
+        uit["waarden"] = [{"naam": n, "waarde": nv[k], "eenheid": e} for k, n, e in (
+            ("percentage_used", "Slijtage", "%"), ("available_spare", "Reserve beschikbaar", "%"), ("media_errors", "Mediafouten", ""),
+            ("unsafe_shutdowns", "Onveilige uitschakelingen", ""), ("critical_warning", "Kritieke waarschuwing", "")) if k in nv]
+        if nv.get("data_units_written") is not None:
+            uit["geschreven"] = nv["data_units_written"] * 512000
+        uit["slecht"] = bool(nv.get("critical_warning")) or nv.get("media_errors", 0) > 0 or nv.get("percentage_used", 0) >= 90
+    else:
+        tabel = {a["id"]: a for a in (d.get("ata_smart_attributes") or {}).get("table", [])}
+        for i, n in ATA_ATTR.items():
+            if i in tabel:
+                uit["waarden"].append({"naam": n, "waarde": tabel[i]["raw"]["value"], "eenheid": ""})
+        uit["slecht"] = any(w["waarde"] > 0 for w in uit["waarden"] if w["naam"] != "Communicatiefouten (CRC)")
+    return uit
+
 # Systeemupdates (apt): alleen op jouw verzoek. Het werk draait los van deze dienst (systemd-run), zodat het niet stopt als SetOS herstart.
 APT_LOG, APT_EENHEID = "/run/setos-apt.log", "setos-apt"
 APT_OPTIES = ["-y", "-o", "Dpkg::Options::=--force-confdef", "-o", "Dpkg::Options::=--force-confold"]
@@ -1780,6 +1838,16 @@ class Aanvraag(BaseHTTPRequestHandler):
             if not naam:
                 return self.antwoord(401, {"fout": "Niet ingelogd"})
             return self.antwoord(200, {"gebruikers": gebruikerslijst(), "zelf": naam})
+        if pad == "/api/schijven/smart":
+            if not self.gebruiker():
+                return self.antwoord(401, {"fout": "Niet ingelogd"})
+            try:
+                naam = urllib.parse.parse_qs(urllib.parse.urlsplit(self.path).query).get("naam", [""])[0]
+                return self.antwoord(200, smart_info(naam))
+            except Fout as f:
+                return self.antwoord(400, {"fout": str(f)})
+            except (OSError, subprocess.SubprocessError):
+                return self.antwoord(500, {"fout": "De gezondheid kon niet worden gelezen"})
         if pad == "/api/schijven":
             if not self.gebruiker():
                 return self.antwoord(401, {"fout": "Niet ingelogd"})
