@@ -99,7 +99,7 @@
     if (a.logo) { const i = el('img'); i.src = logoUrl(a); i.alt = ''; l.classList.add('met-logo'); l.append(i); } else l.textContent = (a.naam[0] || '?').toUpperCase();
     return l;
   }
-  function tegel(a) {
+  function tegel(a, zonderPotlood) {
     const b = bezig[a.naam], m = melding[a.naam];
     const status = b ? 'bezig' : a.status;
     const sub = b ? b.regel : m ? m.tekst : STATUS[status] || a.status;
@@ -112,7 +112,7 @@
     if (doel) { const l = el('a', 'ap-link'); l.href = doel; l.target = '_blank'; l.rel = 'noopener'; l.title = `Openen: ${doel}`; l.setAttribute('aria-label', `${a.titel || a.naam} openen`); t.append(l); t.classList.add('klik'); }
     const pot = el('button', 'ib ap-potlood'); pot.type = 'button'; pot.title = 'Bewerken'; pot.setAttribute('aria-label', `${a.titel || a.naam} bewerken`); pot.innerHTML = BIC.potlood;
     pot.addEventListener('click', () => { bewerk(a); });
-    t.append(pot);
+    if (!zonderPotlood) t.append(pot);
     return t;
   }
   // ---- het blok "Weergave" (naam, adres, logo): gebruikt bij het aanmaken én bij het bewerken
@@ -366,5 +366,33 @@
     const a = ((data && data.apps) || []).find((x) => x.naam === naam);
     if (a) bewerk(a);
   }
-  window.appsAPI = { haalApps, openApp };
+  // Dashboard: één rij met de drukst gebruikte apps (hoogste processorgebruik, dan geheugen), dezelfde tegels als hier maar zonder potlood.
+  // De rij is één blijvend element dat zichzelf bijwerkt, zodat het dashboard niet knippert.
+  let dashRij = null, dashKop = null, dashData = null, dashLaden = false;
+  async function werkDashRij() {
+    if (dashLaden || document.hidden || (location.hash && location.hash !== '#dashboard')) return;
+    dashLaden = true;
+    try {
+      const [a, m] = await Promise.all([fetch('/api/apps').then((r) => (r.ok ? r.json() : null)), fetch('/api/taakbeheer/containers').then((r) => (r.ok ? r.json() : null))]);
+      if (a && a.apps) {
+        const last = Object.fromEntries(((m && m.apps) || []).map((x) => [x.app, x]));
+        const lijst = a.apps.filter((x) => x.draait > 0).map((x) => ({ x, cpu: (last[x.naam] || {}).cpu || 0, mem: (last[x.naam] || {}).mem || 0 }))
+          .sort((p, q) => q.cpu - p.cpu || q.mem - p.mem || p.x.naam.localeCompare(q.x.naam)).slice(0, 10).map((r) => r.x);
+        dashData = lijst;
+        dashRij.replaceChildren(...lijst.map((x) => tegel(x, true)));
+        dashKop.hidden = dashRij.hidden = !lijst.length;
+      }
+    } catch { /* de rij blijft zoals hij was */ }
+    dashLaden = false;
+  }
+  function dashboardRij() {
+    if (!dashRij) {
+      dashRij = el('div', 'ap-raster dash-apps'); dashKop = el('div', 'dash-appskop', el('b', '', 'Meest gebruikte apps'), el('span', 'klein', 'op processorgebruik'));
+      dashKop.hidden = dashRij.hidden = true;
+      werkDashRij(); setInterval(werkDashRij, 5000);
+      addEventListener('hashchange', werkDashRij);
+    }
+    return [dashKop, dashRij];
+  }
+  window.appsAPI = { haalApps, openApp, dashboardRij };
 })();

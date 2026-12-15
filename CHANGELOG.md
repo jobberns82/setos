@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.23.0 (15 december 2026)
+
+- Taakbeheer: bij de apps staat nu ook het netwerkverbruik (↓ en ↑) en je kunt sorteren op app, CPU, geheugen of netwerk.
+- Dashboard: een rij met de meest gebruikte apps (hoogste processorgebruik), met dezelfde tegels als de Apps-pagina maar zonder potlood.
+
 ## 0.22.0 (15 december 2026)
 
 - Schijven: op de pagina van een schijf staat nu een kaart Gezondheid (SMART): beoordeling, temperatuur, bedrijfsuren, aantal starts en bij NVMe slijtage en reserve, bij SATA de belangrijkste foutteller.

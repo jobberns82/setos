@@ -515,11 +515,19 @@ dialog .upd-notities{max-height:46vh;overflow:auto;margin:0;padding:12px 14px;bo
 .tb-tip{display:flex;justify-content:space-between;gap:10px;font-size:.7rem;margin-top:3px;min-height:1.1em} .tb-sub{font-size:.76rem;margin-top:2px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .tb-lijst{padding:10px 14px;margin-bottom:12px} .tb-lijstkop{display:flex;justify-content:space-between;align-items:baseline;padding-bottom:6px}
 .tb-rij{display:grid;align-items:center;gap:12px;min-height:30px;padding:2px 0;border-top:1px solid var(--line)} .tb-rij .balk{margin:0;height:5px}
-.tb-app{grid-template-columns:minmax(0,1fr) 110px 62px 110px 78px} .tb-proc{grid-template-columns:minmax(0,1fr) 110px 64px 74px 84px}
+.tb-proc{grid-template-columns:minmax(0,1fr) 110px 64px 74px 84px}
 .tb-naam{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:500} .tb-naam .klein{font-weight:400}
 .tb-getal{text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums} .tb-gebr{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .tb-th{min-height:26px;font-size:.76rem;color:var(--muted)} .tb-th .tb-span{grid-column:span 2}
 .tb-sorteer{font:inherit;font-size:.76rem;background:none;border:0;padding:0;color:var(--muted);text-align:left;cursor:pointer} .tb-sorteer.rechts{text-align:right} .tb-sorteer.on{color:var(--accent);font-weight:600} .tb-sorteer:focus-visible{outline:2px solid var(--accent);border-radius:3px}
 .tb-scroll{max-height:460px;overflow:auto} .tb-scroll .tb-rij:first-child{border-top:0} .tb-leeg{padding:8px 0;border-top:1px solid var(--line)}
-@media(max-width:760px){.tb-app{grid-template-columns:minmax(0,1fr) 60px 74px}.tb-app .balk,.tb-app .tb-span+.tb-span{display:none}.tb-app.tb-th .tb-span{grid-column:auto}.tb-proc{grid-template-columns:minmax(0,1fr) 64px 84px}.tb-proc .tb-gebr,.tb-proc .tb-getal.klein,.tb-proc .tb-sorteer:nth-child(2),.tb-proc .tb-sorteer:nth-child(3){display:none}}
-.tb-sorteer{white-space:nowrap} @media(max-width:760px){.tb-app.tb-th{display:none}}
+@media(max-width:760px){.tb-proc{grid-template-columns:minmax(0,1fr) 64px 84px}.tb-proc .tb-gebr,.tb-proc .tb-getal.klein,.tb-proc .tb-sorteer:nth-child(2),.tb-proc .tb-sorteer:nth-child(3){display:none}}
+.tb-sorteer{white-space:nowrap}
+/* 0.23.0 Taakbeheer: apps met netwerk en sorteren */
+.tb-app{grid-template-columns:minmax(0,1fr) 90px 62px 90px 78px 190px} .tb-net{font-size:.85rem} .tb-th .tb-sorteer.tb-span{grid-column:span 2}
+@media(max-width:760px){.tb-app{grid-template-columns:minmax(0,1fr) 62px 74px 88px;gap:8px}.tb-app .balk{display:none}.tb-th .tb-sorteer.tb-span{grid-column:auto}.tb-net{font-size:.7rem;white-space:normal;line-height:1.2}}
+.tb-app .tb-sorteer{font-size:.76rem}
+@media(max-width:760px){.tb-app{grid-template-columns:minmax(0,1fr) 54px 70px 92px}}
+/* 0.23.0 Dashboard: één rij met de meest gebruikte apps */
+.hoofd main .dash-appskop{display:flex;justify-content:space-between;align-items:baseline;padding:8px 14px;margin-bottom:8px;border:0;background:none;box-shadow:none;padding-left:2px}
+.dash-apps{grid-template-rows:auto;grid-auto-rows:0;row-gap:0;overflow:hidden;margin-bottom:14px} .dash-apps[hidden],.dash-appskop[hidden]{display:none}

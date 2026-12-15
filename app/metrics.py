@@ -305,7 +305,7 @@ def processen():
 
 # ---- containers per app --------------------------------------------------------------------------------------
 
-_cont = {"t": 0, "data": []}
+_cont = {"t": 0, "data": [], "teller": {}}   # teller: app -> (tijd, ingaand, uitgaand) van de vorige meting
 _cont_slot = threading.Lock()
 EENHEID = {"b": 1, "kb": 1000, "mb": 1000 ** 2, "gb": 1000 ** 3, "tb": 1000 ** 4, "kib": 1024, "mib": 1024 ** 2, "gib": 1024 ** 3, "tib": 1024 ** 4}
 
@@ -343,12 +343,24 @@ def containers():
                 continue
             naam = c.get("Name", "")
             app = project.get(naam) or naam
-            g = groepen.setdefault(app, {"app": app, "containers": 0, "cpu": 0.0, "mem": 0.0, "mem_limiet": 0.0})
+            g = groepen.setdefault(app, {"app": app, "containers": 0, "cpu": 0.0, "mem": 0.0, "mem_limiet": 0.0, "inn": 0.0, "uit": 0.0})
             g["containers"] += 1
             g["cpu"] += float((c.get("CPUPerc") or "0").strip("%").replace(",", ".") or 0)
             gebr, _, lim = (c.get("MemUsage") or "").partition("/")
             g["mem"] += bytes_uit(gebr)
             g["mem_limiet"] = max(g["mem_limiet"], bytes_uit(lim))
+            n_in, _, n_uit = (c.get("NetIO") or "").partition("/")
+            g["inn"] += bytes_uit(n_in)
+            g["uit"] += bytes_uit(n_uit)
+        nu_t = time.time()
+        for g in groepen.values():   # docker geeft opgetelde bytes; de snelheid is het verschil met de vorige meting
+            vorig = _cont["teller"].get(g["app"])
+            if vorig and nu_t - vorig[0] > 0.5:
+                g["net_in"] = max(0, (g["inn"] - vorig[1]) / (nu_t - vorig[0]))
+                g["net_uit"] = max(0, (g["uit"] - vorig[2]) / (nu_t - vorig[0]))
+            else:
+                g["net_in"] = g["net_uit"] = None   # eerste meting: nog geen snelheid
+        _cont["teller"] = {g["app"]: (nu_t, g["inn"], g["uit"]) for g in groepen.values()}
         data = {"apps": sorted(({**g, "cpu": round(g["cpu"], 1)} for g in groepen.values()), key=lambda g: (-g["cpu"], g["app"]))}
-        _cont.update(t=time.time(), data=data)
+        _cont.update(t=nu_t, data=data)
         return data

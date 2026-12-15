@@ -41,6 +41,7 @@ function dashboard(d) {
       mini('Geheugen', maat(g.gebruikt), `van ${maat(g.totaal)}`, 100 * g.gebruikt / g.totaal),
       mini('Temperatuur', d.temperatuur === null ? '–' : `${d.temperatuur} °C`, d.temperatuur === null ? 'geen sensor' : 'processor', d.temperatuur || 0),
       sys ? mini('Systeemschijf', maat(sys.gebruikt), `van ${maat(sys.totaal)}`, 100 * sys.gebruikt / sys.totaal) : ''),
+    ...(window.appsAPI ? window.appsAPI.dashboardRij() : []),
     el('div', 'dash2', schijven, stat),
   ];
 }
