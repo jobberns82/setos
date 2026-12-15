@@ -1,6 +1,6 @@
 #!/usr/bin/python3
 """SetOS: beheerpaneel voor Debian. Alleen de standaardbibliotheek en python3-pam."""
-import appupdates, wsterminal
+import appupdates, metrics, wsterminal
 import grp, hashlib, tempfile, urllib.parse, urllib.request, ipaddress, json, os, pwd, re, secrets, shutil, socket, subprocess, threading, time
 from http import cookies
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -1388,7 +1388,7 @@ BESTANDEN = {"/": ("index.html", "text/html"), "/login": ("login.html", "text/ht
              "/thema.js": ("thema.js", "text/javascript"), "/login.js": ("login.js", "text/javascript"),
              "/icon.svg": ("icon.svg", "image/svg+xml"), "/bestanden.js": ("bestanden.js", "text/javascript"), "/apps.js": ("apps.js", "text/javascript"), "/compose.js": ("compose.js", "text/javascript"),
              "/xterm.js": ("xterm.js", "text/javascript"), "/xterm.css": ("xterm.css", "text/css"), "/updates.js": ("updates.js", "text/javascript"),
-             "/terminal.js": ("terminal.js", "text/javascript"), "/instellingen.js": ("instellingen.js", "text/javascript")}
+             "/terminal.js": ("terminal.js", "text/javascript"), "/taakbeheer.js": ("taakbeheer.js", "text/javascript"), "/instellingen.js": ("instellingen.js", "text/javascript")}
 
 # SetOS zelf bijwerken (of terugzetten naar de vorige versie): releases op GitHub (een .deb met controlesom)
 UPDATE_BRON = os.environ.get("SETOS_UPDATE_BRON", "https://api.github.com/repos/jobberns82/setos")
@@ -1734,6 +1734,17 @@ class Aanvraag(BaseHTTPRequestHandler):
             if not naam:
                 return self.antwoord(401, {"fout": "Niet ingelogd"})
             return self.antwoord(200, {**status(), "gebruiker": naam, "versie": versie()})
+        if pad in ("/api/taakbeheer", "/api/taakbeheer/geschiedenis", "/api/taakbeheer/containers"):
+            if not self.gebruiker():
+                return self.antwoord(401, {"fout": "Niet ingelogd"})
+            try:
+                if pad.endswith("geschiedenis"):
+                    return self.antwoord(200, metrics.verloop())
+                if pad.endswith("containers"):
+                    return self.antwoord(200, metrics.containers())
+                return self.antwoord(200, {**metrics.overzicht(), "processen": metrics.processen()})
+            except (OSError, subprocess.SubprocessError):
+                return self.antwoord(500, {"fout": "De metingen konden niet worden gelezen"})
         if pad == "/api/instellingen":
             if not self.gebruiker():
                 return self.antwoord(401, {"fout": "Niet ingelogd"})
@@ -1981,6 +1992,7 @@ class Aanvraag(BaseHTTPRequestHandler):
 if __name__ == "__main__":
     threading.Thread(target=meet_cpu, daemon=True).start()
     threading.Thread(target=tel_updates, daemon=True).start()
+    threading.Thread(target=metrics.lus, daemon=True).start()
     appupdates.init(Fout=Fout, schrijf=schrijf, appnamen=appnamen, app_containers=app_containers, app_taak=app_taak, taken=taken)
     threading.Thread(target=appupdates.lus, daemon=True).start()
     if shutil.which("smbd") and not os.path.exists(SMB_EXTRA):

@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.21.0 (15 december 2026)
+
+- Nieuw: Taakbeheer. Tegels voor processor, geheugen, netwerk, schijven, temperatuur en (als aanwezig) videokaart, elk met een grafiekje van de afgelopen 24 uur. Daaronder het verbruik per app (docker stats) en de lopende processen, te sorteren.
+- De geschiedenis wordt elke minuut bewaard (gemiddelde) en overleeft een herstart.
+
 ## 0.20.4 (2026-12-15)
 - Bestanden: de startpagina is ruimer (meer ruimte onder de knoppenbalk, hogere regels) en de soort staat weer naast de naam.
 

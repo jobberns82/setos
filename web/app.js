@@ -279,7 +279,7 @@ function teken() {
   $('#teller').title = er ? 'Er is een update' : '';
   $('button.uit span').textContent = `Uitloggen (${gegevens.gebruiker})`;
   const pagina = actief.hash;
-  const inhoud = [...(actief === links[0] ? dashboard(gegevens) : pagina === '#gebruikers' ? gebruikers() : pagina === '#shares' ? shares() : pagina === '#schijven' ? schijvenPagina() : pagina === '#bestanden' ? bestandenPagina() : pagina === '#apps' ? appsPagina() : pagina === '#updates' ? updatesPagina() : pagina === '#terminal' ? terminalPagina() : pagina === '#instellingen' ? instellingenPagina() : [el('div', 'kaart', el('h2', '', naam), el('div', 'klein', 'Dit onderdeel volgt in een latere fase.'))])];
+  const inhoud = [...(actief === links[0] ? dashboard(gegevens) : pagina === '#gebruikers' ? gebruikers() : pagina === '#shares' ? shares() : pagina === '#schijven' ? schijvenPagina() : pagina === '#bestanden' ? bestandenPagina() : pagina === '#apps' ? appsPagina() : pagina === '#updates' ? updatesPagina() : pagina === '#terminal' ? terminalPagina() : pagina === '#taakbeheer' ? taakbeheerPagina() : pagina === '#instellingen' ? instellingenPagina() : [el('div', 'kaart', el('h2', '', naam), el('div', 'klein', 'Dit onderdeel volgt in een latere fase.'))])];
   // Is dit precies wat er al staat (zoals een formulier dat je net invult), dan niets vervangen: anders raak je de cursor kwijt
   const nu = [...$('#inhoud').children];
   if (inhoud.length === nu.length && inhoud.every((n, i) => n === nu[i])) return;
