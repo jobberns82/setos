@@ -1212,7 +1212,10 @@ def compose_naar_formulier(d):
             elif v.get("type") != "bind" or not v.get("source") or set(v) - {"type", "source", "target", "read_only", "bind"}:
                 mappen_extra.append(v)
             else:
-                mappen.append([v["source"], v["target"], bool(v.get("read_only")), v.get("bind") or None])
+                opties = v.get("bind") or None
+                if opties == {"create_host_path": True}:   # dat zet Docker Compose zelf overal bij: geen eigen optie
+                    opties = None
+                mappen.append([v["source"], v["target"], bool(v.get("read_only")), opties])
         env = [[k, "" if w is None else str(w)] for k, w in (s.get("environment") or {}).items()]
         restart = s.get("restart") or "no"
         extra = {}

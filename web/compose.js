@@ -80,7 +80,8 @@
     let ds = st.diensten[0];   // de service die in het formulier open staat
     let modus = o.compose && !o.pagina ? 'yaml' : 'form';
     let yaml = o.compose || '';
-    let formKlopt = true;   // pagina: false zolang de tekst in Compose niet te lezen is
+    let formKlopt = true;   // pagina: false zolang de tekst in Compose niet te lezen is (het formulier staat dan uit)
+    const zetKlopt = (b) => { formKlopt = b; inhoud.classList.toggle('cf-uit', !b); };
     let vanYaml = false;    // pagina: het formulier wordt net uit de tekst gevuld; de tekst zelf niet overschrijven
     let naam = o.naam || '';
 
@@ -173,7 +174,7 @@
       for (const v of kleur) v.classList.remove('ong');
       kleur = getoond ? f.map((x) => x.veld) : [];
       if (getoond) f.forEach((x) => { x.veld.classList.add('ong'); x.veld.title = x.tekst; });
-      if (o.pagina && !vanYaml) { yaml = genereer(); yamlVeld.value = yaml; formKlopt = true; yamlNota.textContent = ''; }
+      if (o.pagina && !vanYaml && formKlopt) { yaml = genereer(); yamlVeld.value = yaml; yamlNota.textContent = ''; }   // is de tekst niet te lezen, dan blijft hij staan zoals jij hem typt
       meldingen.replaceChildren(...(getoond ? f.slice(0, 4).map((x) => el('p', 'klein cf-let', x.tekst)) : []));
       return f;
     }
@@ -348,11 +349,11 @@
       try {
         const j = await post('lees', { compose: yaml });
         if (yaml !== yamlVeld.value) return;
-        if (!j.kan) { formKlopt = false; yamlNota.textContent = uitleg(j.reden); return; }
+        if (!j.kan) { zetKlopt(false); yamlNota.textContent = uitleg(j.reden); return; }
         st.diensten = j.formulier.diensten.map((d) => ({ ...nieuweDienst(), ...d })); st.boven = j.formulier.boven || {}; ds = st.diensten[0];
-        vanYaml = true; formKlopt = true; tekenForm(); vanYaml = false;
+        zetKlopt(true); vanYaml = true; tekenForm(); vanYaml = false;
         yamlNota.textContent = j.weggelaten.length ? `Weggelaten: ${j.weggelaten.join(', ')} (instellingen van ZimaOS die hier niet nodig zijn).` : '';
-      } catch (e) { vanYaml = false; formKlopt = false; yamlNota.textContent = uitleg(e.message); }
+      } catch (e) { vanYaml = false; zetKlopt(false); yamlNota.textContent = uitleg(e.message); }
     }
     yamlVeld.addEventListener('input', () => { yaml = yamlVeld.value; clearTimeout(lezer); lezer = setTimeout(leesYaml, 450); });
     inhoud.addEventListener('input', () => { if (o.pagina) status(); });
