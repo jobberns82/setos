@@ -70,8 +70,8 @@
     const doos = el('div', 'kaart cf-kaart');
     const wg = weergaveBlok({ naam: '', logo: 0 }, fout);
     composeVenster({ pagina: true, nieuw: true, titel: 'Nieuwe app', tekst: 'Installeren',
-      doe: async (naam, compose, omgeving) => {
-        const r = await stuurApp('installeer', { naam, compose, omgeving: omgeving || {} });
+      doe: async (naam, compose) => {
+        const r = await stuurApp('installeer', { naam, compose });
         if (!wg.leeg()) {   // de app staat er al: een fout bij de weergave mag het installeren niet ongedaan lijken te maken
           try { await stuurApp('meta', { naam, ...wg.meta() }); }
           catch (e) { melding[naam] = { fout: true, tekst: `Weergave niet opgeslagen: ${e.message}` }; }
@@ -303,18 +303,18 @@
     const d = await r.json().catch(() => ({}));
     if (scherm !== 'bewerk' || bewerkApp !== a) return;
     if (!r.ok) { melding[a.naam] = { fout: true, tekst: d.fout || 'Lezen is niet gelukt' }; return naarLijst(); }
-    formulier = bouwBewerk(a, d.compose, d.omgeving || {}); teken();
+    formulier = bouwBewerk(a, d.compose); teken();
   }
-  function bouwBewerk(a, origineel, omgevingOud) {
+  function bouwBewerk(a, origineel) {
     const fout = el('p', 'fout');
     const ok = el('button', 'knop', 'Opslaan'); ok.type = 'button';
     const doos = el('div', 'kaart cf-kaart');
     const wg = weergaveBlok(a, fout);
     const weergave = wg.weergave; const titel = wg.titel;
-    composeVenster({ pagina: true, nieuw: false, naam: a.naam, compose: origineel, omgeving: omgevingOud, titel: `${a.titel || a.naam} bewerken`, tekst: 'Opslaan',
-      doe: async (naam, compose, omgeving) => {
+    composeVenster({ pagina: true, nieuw: false, naam: a.naam, compose: origineel, titel: `${a.titel || a.naam} bewerken`, tekst: 'Opslaan',
+      doe: async (naam, compose) => {
         await stuurApp('meta', { naam: a.naam, ...wg.meta() });
-        if (compose !== origineel || omgeving) return stuurApp('wijzig', { naam: a.naam, compose, ...(omgeving ? { omgeving } : {}) });
+        if (compose !== origineel) return stuurApp('wijzig', { naam: a.naam, compose });
       },
       maak: (t, inhoud, actie) => {
         ok.addEventListener('click', async () => {

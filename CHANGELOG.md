@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.25.2 (15 december 2026)
+
+- Opgeruimd: de code van het weggehaalde blok "Waarden voor de compose" (het .env-gedeelte uit 0.25.0) is eruit. Het .env-bestand bevat weer alleen APPDATA.
+- Automatische tests voor het compose-formulier (`tests/test_composetekst.py`); ze draaien bij elke nieuwe versie mee, en een versie met een mislukte test wordt niet uitgebracht.
+
 ## 0.25.1 (15 december 2026)
 
 - Eén formulier: het blok "Waarden voor de compose" is weg. Een veld met alleen `${NAAM}` is een leeg veld met de uitleg als hint. Wat je typt komt op die plek in de compose, en op elke andere plek met dezelfde `${NAAM}` (één keer invullen is overal ingevuld). Een lege verplichte waarde wordt gemeld bij Installeren.

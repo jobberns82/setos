@@ -89,7 +89,6 @@
     const q = (s) => JSON.stringify(String(s));
     const sleutel = (s) => (/^[A-Za-z0-9_.-]+$/.test(s) ? s : q(s));
     const dienstNaam = (d, i) => (d.auto && naam) || d.dienst || (st.diensten.length === 1 ? naam : '') || `service${i + 1}`;
-    const omgeving = { ...(o.omgeving || {}) };   // waarden voor ${VARIABELEN} in de compose; gaan naar .env van de app
     let variabelen = [];
     function dienstRegels(ds, i) {
       const r = [`  ${sleutel(dienstNaam(ds, i))}:`, `    image: ${q(ds.image.trim())}`];
@@ -330,12 +329,10 @@
       (modus === 'form' ? tekenForm : tekenYaml)();
     }
 
-    // alleen variabelen die de compose (nog) noemt; een weggehaalde variabele verdwijnt ook uit .env
-    const zichtbareOmgeving = () => Object.fromEntries(variabelen.map((v) => [v.naam, omgeving[v.naam] || '']).filter(([, w]) => w !== ''));
     const huidigYaml = () => (o.pagina ? yaml : modus === 'form' ? genereer() : yaml);
     async function servercheck() {
       uitslag.replaceChildren(el('p', 'klein', 'Bezig met controleren…'));
-      const v = await post('valideer', { compose: huidigYaml(), naam, nieuw: !!o.nieuw, omgeving: zichtbareOmgeving() });
+      const v = await post('valideer', { compose: huidigYaml(), naam, nieuw: !!o.nieuw });
       uitslag.replaceChildren(
         ...v.fouten.map((t) => el('p', 'klein waarschuw', `Fout: ${t}`)),
         ...v.waarschuwingen.map((t) => el('p', 'klein cf-let', `Let op: ${t}`)),
@@ -460,13 +457,13 @@
     o.maak(o.titel, [hoofd], {
       tekst: o.tekst,
       doe: async () => {
-        if (o.pagina && o.compose && huidigYaml() === o.compose && JSON.stringify(zichtbareOmgeving()) === JSON.stringify(o.omgeving || {})) return o.doe(naam, o.compose, null);   // alleen naam, adres of logo aangepast: het bestand zelf blijft ongemoeid
+        if (o.pagina && o.compose && huidigYaml() === o.compose) return o.doe(naam, o.compose);   // alleen naam, adres of logo aangepast: het bestand zelf blijft ongemoeid
         const f = status(true);
         const stil = (t) => Object.assign(new Error(t), { stil: true });   // de melding staat al in het venster; geen tweede rode regel
         if (f.length) throw stil(f[0].tekst);
         const v = await servercheck();
         if (v.fouten.length) throw stil(v.fouten[0]);
-        return o.doe(naam, huidigYaml(), zichtbareOmgeving());
+        return o.doe(naam, huidigYaml());
       },
     }, false, true);
     tabForm.className = modus === 'form' ? 'knop' : 'knop licht'; tabYaml.className = modus === 'yaml' ? 'knop' : 'knop licht';

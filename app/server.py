@@ -1072,23 +1072,6 @@ def lees_env(naam):
         uit[k.strip()] = w
     return uit
 
-ENV_NAAM = re.compile(r"[A-Za-z_][A-Za-z0-9_]*")
-
-def schrijf_env(map_, data, omgeving):
-    """Het .env-bestand van een app: APPDATA (door setOS) en de variabelen uit het formulier. Alleen root mag het lezen,
-    want er kunnen wachtwoorden in staan. Waarden staan tussen enkele aanhalingstekens, zodat Docker Compose ze letterlijk neemt."""
-    regels = [f"APPDATA={data}"]
-    for k, w in (omgeving or {}).items():
-        k, w = str(k), str(w)
-        if k == "APPDATA" or not ENV_NAAM.fullmatch(k):
-            continue
-        if "\n" in w or "\r" in w:
-            raise Fout(f"De waarde van {k} mag geen nieuwe regel bevatten")
-        regels.append(f"{k}='" + w.replace("'", "\\'") + "'")
-    pad = os.path.join(map_, ".env")
-    schrijf(pad, "\n".join(regels) + "\n")
-    os.chmod(pad, 0o600)
-
 def app_taak(naam, stappen, zelf):
     """Docker-commando's op de achtergrond (downloaden kan lang duren); de uitvoer is te volgen."""
     if any(a[0] in ("up", "start", "restart") for a in stappen) and not app_data_ok(naam):
@@ -1147,17 +1130,16 @@ def controleer_compose(map_, tekst):
 PROEFNAAM = "setosproef"   # projectnaam in de proefrun; komt voor in namen van volumes en netwerken
 SENTINEL = "/__SETOS_APPDATA__"   # staat in de proefrun op de plek van ${APPDATA}
 
-def lees_compose(tekst, omgeving=None):
-    """Docker Compose zelf zet het bestand om naar JSON, met de variabelen zoals ze bij het installeren ook gelden."""
+def lees_compose(tekst):
+    """Docker Compose zelf zet het bestand om naar JSON (zo hoeft setOS niet zelf te interpreteren wat Compose bedoelt)."""
     if not tekst.strip() or len(tekst) > 60000:
         raise Fout("Vul een compose-bestand in")
-    omgeving = {**os.environ, **{str(k): str(w) for k, w in (omgeving or {}).items() if ENV_NAAM.fullmatch(str(k))}, "APPDATA": SENTINEL}
     tmp = tempfile.mkdtemp(prefix="setos-")
     try:
         p = os.path.join(tmp, "docker-compose.proef.yml")
         schrijf(p, tekst)
         r = subprocess.run(compose() + ["-p", PROEFNAAM, "-f", p, "config", "--format", "json"], cwd=tmp, capture_output=True, text=True,
-                           timeout=60, env=omgeving)
+                           timeout=60, env={**os.environ, "APPDATA": SENTINEL})
         if r.returncode:
             raise Fout(compose_fout(r))
         try:
@@ -1185,7 +1167,7 @@ def valideer_compose(d):
     if d.get("nieuw") is True and APP_NAAM.fullmatch(naam) and os.path.exists(os.path.join(APPS_MAP, naam)):
         fouten.append("Er is al een app met die naam")
     try:
-        cfg = lees_compose(str(d.get("compose", "")), d.get("omgeving") if isinstance(d.get("omgeving"), dict) else None)
+        cfg = lees_compose(str(d.get("compose", "")))
     except Fout as f:
         return {"fouten": fouten + [str(f)], "waarschuwingen": waarsch}
     diensten = cfg.get("services") or {}
@@ -1266,7 +1248,7 @@ def beheer_apps(actie, d, zelf):
         try:
             data = os.path.join(basis, naam)
             os.makedirs(data, exist_ok=True)
-            schrijf_env(m, data, d.get("omgeving") if isinstance(d.get("omgeving"), dict) else {})
+            schrijf(os.path.join(m, ".env"), f"APPDATA={data}\n")
             controleer_compose(m, str(d.get("compose", "")))
             werk_docker_wacht()
         except Exception:
@@ -1276,9 +1258,6 @@ def beheer_apps(actie, d, zelf):
     if not os.path.isfile(os.path.join(m, "docker-compose.yml")):
         raise Fout("Deze app bestaat niet (meer)")
     if actie == "wijzig":
-        if isinstance(d.get("omgeving"), dict):
-            oud = lees_env(naam)
-            schrijf_env(m, oud.get("APPDATA") or os.path.join(appdata() or "", naam), d["omgeving"])
         controleer_compose(m, str(d.get("compose", "")))
         return app_taak(naam, [["up", "-d", "--remove-orphans"]], zelf)
     if actie == "bijwerken":
@@ -1890,8 +1869,7 @@ class Aanvraag(BaseHTTPRequestHandler):
                                                             for w in wortels().values() if w["soort"] == "schijf"]
                                                            + [{"pad": "systeem", "naam": "Systeemschijf", "vrij": shutil.disk_usage("/").free}]})
                 if pad == "/api/apps/compose":
-                    omg = {k: w for k, w in lees_env(naam).items() if k != "APPDATA"}
-                    return self.antwoord(200, {"compose": lees(os.path.join(app_map(naam), "docker-compose.yml")), "omgeving": omg})
+                    return self.antwoord(200, {"compose": lees(os.path.join(app_map(naam), "docker-compose.yml"))})
                 if pad == "/api/apps/updates":
                     o = appupdates.overzicht()
                     for n, r in o["apps"].items():
