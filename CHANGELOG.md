@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.24.5 (15 december 2026)
+
+- Nieuwe app: variabelen zonder standaardwaarde, zoals `${NAAM}` of `${NAAM:?uitleg}`, worden nu goed gelesen. Ze krijgen tijdelijk een eigen waarde via de omgeving en komen daarna ongewijzigd terug in de compose. Dit lost de fout "refers to undefined volume SETOSVERPLICHT0X" uit 0.24.4 op, en `${NAAM}` wordt in het formulier niet meer leeg.
+
 ## 0.24.4 (15 december 2026)
 
 - Nieuwe app: een compose met een verplichte variabele, zoals `${NAAM:?uitleg}`, wordt nu gewoon in het formulier gelezen. Eerder bleef het formulier leeg met de foutmelding "required variable is missing a value". De variabele blijft ongewijzigd in de compose staan.

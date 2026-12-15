@@ -1121,38 +1121,50 @@ def controleer_compose(map_, tekst):
 PROEFNAAM = "setosproef"   # projectnaam in de proefrun; komt voor in namen van volumes en netwerken
 SENTINEL = "/__SETOS_APPDATA__"   # staat in de proefrun op de plek van ${APPDATA}
 
-VERPLICHT = re.compile(r"\$\{[A-Za-z_][A-Za-z0-9_]*:?\?[^}]*\}")
+VARIABELE = re.compile(r"(?<!\$)\$\{([A-Za-z_][A-Za-z0-9_]*)([^}]*)\}")
 
 def lees_compose(tekst, soepel=False):
     """Docker Compose zelf zet het bestand om naar JSON (zo hoeft SetOS geen YAML te kunnen lezen).
-    soepel (voor het formulier): een verplichte variabele zonder waarde, zoals ${NAAM:?uitleg}, is geen fout; de tekst
-    blijft in het resultaat gewoon staan en gaat zo ongewijzigd terug de compose in."""
+    soepel (voor het formulier): variabelen zonder standaardwaarde, zoals ${NAAM} of ${NAAM:?uitleg}, krijgen tijdelijk
+    een eigen waarde; die wordt in het resultaat weer de oorspronkelijke tekst, zodat die ongewijzigd terug de compose in gaat."""
     if not tekst.strip() or len(tekst) > 60000:
         raise Fout("Vul een compose-bestand in")
-    vervang = {}
+    omgeving = {**os.environ, "APPDATA": SENTINEL}
+    terugzet = {}   # tijdelijke waarde -> oorspronkelijke tekst
     if soepel:
-        def zet(m):
-            k = "SETOSVERPLICHT%dX" % len(vervang)
-            vervang[k] = m.group(0)
-            return k
-        tekst = VERPLICHT.sub(zet, tekst)
+        per_naam = {}
+        for m in VARIABELE.finditer(tekst):
+            naam, rest = m.group(1), m.group(2)
+            if naam == "APPDATA":
+                continue
+            if rest.startswith(("-", ":-", "+", ":+")):   # met standaardwaarde: Docker Compose vult die zelf in
+                per_naam.setdefault(naam, None)
+                continue
+            if per_naam.get(naam) is None or "?" in rest:
+                per_naam[naam] = m.group(0)
+        for naam, origineel in per_naam.items():
+            if origineel:
+                waarde = "/setos-var-%s-x" % naam   # een pad: zo is het ook als map geldig
+                omgeving[naam] = waarde
+                terugzet[waarde] = origineel
     tmp = tempfile.mkdtemp(prefix="setos-")
     try:
         p = os.path.join(tmp, "docker-compose.proef.yml")
         schrijf(p, tekst)
         r = subprocess.run(compose() + ["-p", PROEFNAAM, "-f", p, "config", "--format", "json"], cwd=tmp, capture_output=True, text=True,
-                           timeout=60, env={**os.environ, "APPDATA": SENTINEL})
+                           timeout=60, env=omgeving)
         if r.returncode:
             raise Fout(compose_fout(r))
         try:
             cfg = json.loads(r.stdout)
         except ValueError:
             raise Fout("Het compose-bestand kon niet worden gelezen")
-        if vervang:
+        if terugzet:
+            volgorde = sorted(terugzet, key=len, reverse=True)
             def terug(x):
                 if isinstance(x, str):
-                    for k, v in vervang.items():
-                        x = x.replace(k, v)
+                    for k in volgorde:
+                        x = x.replace(k, terugzet[k])
                     return x
                 if isinstance(x, list):
                     return [terug(i) for i in x]
