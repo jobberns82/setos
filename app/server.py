@@ -1121,10 +1121,21 @@ def controleer_compose(map_, tekst):
 PROEFNAAM = "setosproef"   # projectnaam in de proefrun; komt voor in namen van volumes en netwerken
 SENTINEL = "/__SETOS_APPDATA__"   # staat in de proefrun op de plek van ${APPDATA}
 
-def lees_compose(tekst):
-    """Docker Compose zelf zet het bestand om naar JSON (zo hoeft SetOS geen YAML te kunnen lezen)."""
+VERPLICHT = re.compile(r"\$\{[A-Za-z_][A-Za-z0-9_]*:?\?[^}]*\}")
+
+def lees_compose(tekst, soepel=False):
+    """Docker Compose zelf zet het bestand om naar JSON (zo hoeft SetOS geen YAML te kunnen lezen).
+    soepel (voor het formulier): een verplichte variabele zonder waarde, zoals ${NAAM:?uitleg}, is geen fout; de tekst
+    blijft in het resultaat gewoon staan en gaat zo ongewijzigd terug de compose in."""
     if not tekst.strip() or len(tekst) > 60000:
         raise Fout("Vul een compose-bestand in")
+    vervang = {}
+    if soepel:
+        def zet(m):
+            k = "SETOSVERPLICHT%dX" % len(vervang)
+            vervang[k] = m.group(0)
+            return k
+        tekst = VERPLICHT.sub(zet, tekst)
     tmp = tempfile.mkdtemp(prefix="setos-")
     try:
         p = os.path.join(tmp, "docker-compose.proef.yml")
@@ -1134,9 +1145,22 @@ def lees_compose(tekst):
         if r.returncode:
             raise Fout(compose_fout(r))
         try:
-            return json.loads(r.stdout)
+            cfg = json.loads(r.stdout)
         except ValueError:
             raise Fout("Het compose-bestand kon niet worden gelezen")
+        if vervang:
+            def terug(x):
+                if isinstance(x, str):
+                    for k, v in vervang.items():
+                        x = x.replace(k, v)
+                    return x
+                if isinstance(x, list):
+                    return [terug(i) for i in x]
+                if isinstance(x, dict):
+                    return {terug(k): terug(v) for k, v in x.items()}
+                return x
+            cfg = terug(cfg)
+        return cfg
     finally:
         shutil.rmtree(tmp, ignore_errors=True)
 
@@ -1194,7 +1218,7 @@ def valideer_compose(d):
 def compose_naar_formulier(d):
     """Vertaalt een compose-bestand naar de velden van het formulier (per service).
     Wat het formulier niet kent (andere volumes, poortbereiken, netwerken, healthcheck, enzovoort) blijft ongemoeid bewaard."""
-    cfg = lees_compose(str(d.get("compose", "")))
+    cfg = lees_compose(str(d.get("compose", "")), soepel=True)
     diensten = cfg.get("services") or {}
     if not diensten:
         return {"kan": False, "reden": "Er staat geen service in het bestand."}
