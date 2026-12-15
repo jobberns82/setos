@@ -61,8 +61,8 @@
 
   // ---- de pagina Apps: overzicht met tegels; Nieuwe app opent een eigen scherm met Compose bovenaan en het formulier eronder
   let formulier = null;
-  let scherm = 'lijst';   // 'lijst' of 'nieuw'
-  function naarLijst() { formulier = null; scherm = 'lijst'; teken(); haalApps(); }
+  let scherm = 'lijst';   // 'lijst', 'nieuw' of 'bewerk'
+  function naarLijst() { formulier = null; bewerkApp = null; scherm = 'lijst'; teken(); haalApps(); }
   function bouwFormulier() {
     const fout = el('p', 'fout');
     const ok = el('button', 'knop', 'Installeren'); ok.type = 'button';
@@ -82,19 +82,88 @@
     return doos;
   }
   const STATUS = { actief: 'Actief', deels: 'Deels actief', gestopt: 'Gestopt', bezig: 'Bezig' };
+  const standaardAdres = (a) => (a.poorten && a.poorten.length ? `http://${location.hostname}:${a.poorten[0]}` : '');
+  const adres = (a) => a.url || standaardAdres(a);
+  const logoUrl = (a) => `/api/apps/logo?naam=${encodeURIComponent(a.naam)}&v=${a.logo}`;
+  function letter(a) {
+    const l = el('span', 'ap-letter');
+    if (a.logo) { const i = el('img'); i.src = logoUrl(a); i.alt = ''; l.classList.add('met-logo'); l.append(i); } else l.textContent = (a.naam[0] || '?').toUpperCase();
+    return l;
+  }
   function tegel(a) {
     const b = bezig[a.naam], m = melding[a.naam];
     const status = b ? 'bezig' : a.status;
     const sub = b ? b.regel : m ? m.tekst : STATUS[status] || a.status;
-    const l = el('span', 'ap-letter', (a.naam[0] || '?').toUpperCase());
-    return el('div', `ap-tegel${m && !b ? ' fout' : ''}`, l,
-      el('b', 'ap-naam', a.naam),
+    const doel = adres(a);
+    const t = el('div', `ap-tegel${m && !b ? ' fout' : ''}`, letter(a),
+      el('b', 'ap-naam', a.titel || a.naam),
       el('span', `ap-sub klein${m && !b ? ' waarschuw' : ''}`, el('i', `ap-stip ${m && !b ? 'gestopt' : status}`), sub),
       el('span', 'ap-poort klein', a.poorten && a.poorten.length ? `:${a.poorten.slice(0, 3).join(' :')}` : `${a.containers} ${a.containers === 1 ? 'container' : 'containers'}`));
+    if (doel) { const l = el('a', 'ap-link'); l.href = doel; l.target = '_blank'; l.rel = 'noopener'; l.title = `Openen: ${doel}`; l.setAttribute('aria-label', `${a.titel || a.naam} openen`); t.append(l); t.classList.add('klik'); }
+    const pot = el('button', 'ib ap-potlood'); pot.type = 'button'; pot.title = 'Bewerken'; pot.setAttribute('aria-label', `${a.titel || a.naam} bewerken`); pot.innerHTML = BIC.potlood;
+    pot.addEventListener('click', () => { bewerk(a); });
+    t.append(pot);
+    return t;
   }
+  // ---- bestaande app bewerken: naam, adres en logo, daaronder Compose en formulier
+  let bewerkApp = null;
+  async function bewerk(a) {
+    scherm = 'bewerk'; bewerkApp = a; formulier = null; teken();
+    const r = await fetch(`/api/apps/compose?naam=${encodeURIComponent(a.naam)}`);
+    const d = await r.json().catch(() => ({}));
+    if (scherm !== 'bewerk' || bewerkApp !== a) return;
+    if (!r.ok) { melding[a.naam] = { fout: true, tekst: d.fout || 'Lezen is niet gelukt' }; return naarLijst(); }
+    formulier = bouwBewerk(a, d.compose); teken();
+  }
+  function bouwBewerk(a, origineel) {
+    const fout = el('p', 'fout');
+    const ok = el('button', 'knop', 'Opslaan'); ok.type = 'button';
+    const doos = el('div', 'kaart cf-kaart');
+    const titel = veld('titel', 'text', a.naam); titel.value = a.titel || ''; titel.maxLength = 60;
+    const url = veld('url', 'url', standaardAdres(a) || 'http://…'); url.value = a.url || ''; url.autocapitalize = 'none';
+    let logoNieuw = null, logoWeg = false;
+    const weg = knop('Logo wissen', 'knop licht', () => { logoNieuw = null; logoWeg = true; bestand.value = ''; toon(); });
+    const kijk = el('span', 'ap-letter ap-klein'); const toon = () => { kijk.replaceChildren(); kijk.classList.toggle('met-logo', !!(logoNieuw || (a.logo && !logoWeg)));
+      if (logoNieuw || (a.logo && !logoWeg)) { const i = el('img'); i.src = logoNieuw || logoUrl(a); i.alt = ''; kijk.append(i); } else kijk.textContent = (a.naam[0] || '?').toUpperCase();
+      weg.hidden = !(logoNieuw || (a.logo && !logoWeg)); };
+    const bestand = el('input'); bestand.type = 'file'; bestand.accept = 'image/png,image/jpeg,image/gif,image/webp,image/svg+xml'; bestand.hidden = true;
+    bestand.addEventListener('change', () => {
+      const f = bestand.files[0]; if (!f) return;
+      if (f.size > 400 * 1024) { fout.textContent = 'Het logo is te groot (maximaal 400 kB)'; bestand.value = ''; return; }
+      const lezer = new FileReader(); fout.textContent = '';
+      lezer.onload = () => { logoNieuw = lezer.result; logoWeg = false; toon(); };
+      lezer.readAsDataURL(f);
+    });
+    toon();
+    const weergave = el('div', 'cf-blok',
+      el('b', '', 'Weergave'),
+      el('div', 'ap-vorm',
+        el('label', 'cf-veld', el('span', 'klein', 'Naam in het overzicht'), titel),
+        el('label', 'cf-veld', el('span', 'klein', 'Adres om de app te openen'), url),
+        el('div', 'cf-veld', el('span', 'klein', 'Logo'), el('div', 'ap-logorij', kijk, knop('Logo kiezen…', 'knop licht', () => bestand.click()), weg, bestand))),
+      el('p', 'klein', 'Laat het adres leeg om de app te openen op de eerste poort. Een logo mag PNG, JPG, GIF, WebP of SVG zijn, tot 400 kB.'));
+    composeVenster({ pagina: true, nieuw: false, naam: a.naam, compose: origineel, titel: `${a.titel || a.naam} bewerken`, tekst: 'Opslaan',
+      doe: async (naam, compose) => {
+        await stuurApp('meta', { naam: a.naam, titel: titel.value, url: url.value.trim(), ...(logoNieuw ? { logo: logoNieuw } : {}), ...(logoWeg ? { logo_weg: true } : {}) });
+        if (compose !== origineel) return stuurApp('wijzig', { naam: a.naam, compose });
+      },
+      maak: (t, inhoud, actie) => {
+        ok.addEventListener('click', async () => {
+          ok.disabled = true; fout.textContent = '';
+          try { await actie.doe(); naarLijst(); }
+          catch (er) { if (!er.stil) fout.textContent = er.message; }
+          ok.disabled = false;
+        });
+        doos.append(el('h2', '', t), weergave, ...inhoud, fout, el('div', 'knoppen', knop('Annuleren', 'knop licht', naarLijst), ok));
+        return doos;
+      } });
+    return doos;
+  }
+
   function appsPagina() {
     const ad = data || {};
     if (!data && !laden) { laden = true; haalApps().finally(() => { laden = false; }); }
+    if (scherm === 'bewerk') return [el('div', 'ap-bar', knop('← Apps', 'knop licht', naarLijst)), formulier || el('div', 'kaart', el('div', 'klein', 'Laden…'))];
     if (scherm === 'nieuw') {
       if (!formulier) formulier = bouwFormulier();
       return [el('div', 'ap-bar', knop('← Apps', 'knop licht', naarLijst)), formulier];

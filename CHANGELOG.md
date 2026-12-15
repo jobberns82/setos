@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.15.0 (2026-12-15)
+- Apps: een tegel opent de app (op de eerste poort, of op het adres dat je zelf instelt).
+- Potloodje op elke tegel: bewerk de naam in het overzicht, het adres en het logo (PNG, JPG, GIF, WebP of SVG, tot 400 kB), en daaronder het compose-bestand en het formulier, die elkaar live aanpassen. Alleen naam, adres of logo wijzigen raakt de containers niet; wijzig je het compose-bestand, dan wordt de app opnieuw gestart.
+
 ## 0.14.0 (2026-12-15)
 - Bijwerken zonder wachtwoord: bij een nieuwe versie van setOS verschijnt een melding bovenaan elke pagina. Na Bekijken zie je de releasenotes en een knop om bij te werken. Op de pagina Updates staan geen releasenotes meer.
 - Terugzetten: op de pagina Updates staat de vorige versie met een knop Terugzetten. Het pakket komt van de officiële release en de controlesom wordt gecontroleerd, net als bij bijwerken. Bestanden, shares, apps en instellingen blijven staan.

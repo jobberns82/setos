@@ -415,3 +415,16 @@ aside .merk span{font-size:1.55rem;line-height:1.1} aside .merk small{margin-top
 .updmelding .knop{padding:6px 14px}
 dialog .upd-notities{max-height:46vh;overflow:auto;margin:0;padding:12px 14px;border:1px solid var(--line);border-radius:8px;color:var(--text)}
 .ctlijst>.ct-bar{padding:12px 14px}
+
+/* 0.15.0: tegels openen de app; potlood om te bewerken; logo */
+.ap-tegel.klik{cursor:pointer} .ap-tegel.klik:hover{border-color:var(--accent)}
+.ap-link{position:absolute;inset:0;border-radius:12px;z-index:1}
+.ap-potlood{position:absolute;right:8px;top:8px;z-index:2;width:30px;height:30px;color:var(--muted);opacity:.0;transition:opacity .12s}
+.ap-tegel:hover .ap-potlood,.ap-potlood:focus-visible{opacity:1}
+@media(hover:none){.ap-potlood{opacity:.8}}
+.ap-letter.met-logo{background:transparent;padding:0;overflow:hidden}
+.ap-letter img{width:100%;height:100%;object-fit:contain}
+.ap-letter.ap-klein{position:static;flex:none}
+.ap-vorm{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:14px;align-items:start}
+.ap-vorm .cf-veld{display:flex;flex-direction:column;gap:6px}
+.ap-logorij{display:flex;align-items:center;gap:8px;flex-wrap:wrap}

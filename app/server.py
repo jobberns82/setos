@@ -910,6 +910,65 @@ def app_containers(naam):
     except ValueError:
         return [json.loads(regel) for regel in tekst.splitlines() if regel.strip().startswith("{")]
 
+LOGO_MAX = 400 * 1024
+
+def app_meta(naam):
+    """Weergave-gegevens van een app (naam, adres, logo); staan naast het compose-bestand en veranderen niets aan de containers."""
+    m = app_map(naam)
+    try:
+        meta = json.loads(lees(os.path.join(m, "meta.json"), "{}"))
+    except ValueError:
+        meta = {}
+    logo = next((f for f in ("logo.png", "logo.jpg", "logo.gif", "logo.webp", "logo.svg") if os.path.isfile(os.path.join(m, f))), "")
+    return {"titel": str(meta.get("titel", "")), "url": str(meta.get("url", "")),
+            "logo": int(os.path.getmtime(os.path.join(m, logo))) if logo else 0}
+
+def logo_soort(b):
+    for kop, ext in ((b"\x89PNG\r\n\x1a\n", "png"), (b"\xff\xd8\xff", "jpg"), (b"GIF8", "gif")):
+        if b.startswith(kop):
+            return ext
+    if b[:4] == b"RIFF" and b[8:12] == b"WEBP":
+        return "webp"
+    if b"<svg" in b[:2000].lower():
+        return "svg"
+    raise Fout("Kies een PNG-, JPG-, GIF-, WebP- of SVG-afbeelding")
+
+def app_logo_pad(naam):
+    m = app_map(naam)
+    return next((os.path.join(m, f) for f in ("logo.png", "logo.jpg", "logo.gif", "logo.webp", "logo.svg") if os.path.isfile(os.path.join(m, f))), "")
+
+def app_meta_opslaan(d):
+    naam = str(d.get("naam", ""))
+    m = app_map(naam)
+    if not os.path.isfile(os.path.join(m, "docker-compose.yml")):
+        raise Fout("Die app bestaat niet")
+    titel = str(d.get("titel", "")).strip()[:60]
+    url = str(d.get("url", "")).strip()
+    if url and not re.fullmatch(r"https?://[^\s<>\"']{1,300}", url):
+        raise Fout("Het adres moet beginnen met http:// of https://")
+    nieuw = None
+    logo = d.get("logo")
+    if logo:
+        kop, _, b64 = str(logo).partition(",")
+        if not kop.startswith("data:") or not b64:
+            raise Fout("Het logo kon niet gelezen worden")
+        try:
+            data = __import__("base64").b64decode(b64, validate=True)
+        except ValueError:
+            raise Fout("Het logo kon niet gelezen worden")
+        if len(data) > LOGO_MAX:
+            raise Fout("Het logo is te groot (maximaal 400 kB)")
+        nieuw = (logo_soort(data), data)
+    schrijf(os.path.join(m, "meta.json"), json.dumps({"titel": titel, "url": url}))
+    if nieuw or d.get("logo_weg"):
+        for f in ("logo.png", "logo.jpg", "logo.gif", "logo.webp", "logo.svg"):
+            if os.path.isfile(os.path.join(m, f)):
+                os.remove(os.path.join(m, f))
+    if nieuw:
+        with open(os.path.join(m, "logo." + nieuw[0]), "wb") as f:
+            f.write(nieuw[1])
+    return {"ok": True}
+
 def appslijst():
     uit = []
     try:
@@ -928,7 +987,7 @@ def appslijst():
         bezig = next((t for t in taken.values() if t.get("app") == naam and not t["klaar"]), None)
         uit.append({"naam": naam, "containers": len(cs), "draait": draait, "poorten": poorten,
                     "status": "bezig" if bezig else "actief" if cs and draait == len(cs) else "deels" if draait else "gestopt",
-                    "data": os.path.join(lees_env(naam).get("APPDATA", "")), "update": containers.app_update(naam) if cs else False})
+                    "data": os.path.join(lees_env(naam).get("APPDATA", "")), "update": containers.app_update(naam) if cs else False, **app_meta(naam)})
     return uit
 
 def lees_env(naam):
@@ -1114,6 +1173,8 @@ def beheer_apps(actie, d, zelf):
         return valideer_compose(d)
     if actie == "lees":
         return compose_naar_formulier(d)
+    if actie == "meta":
+        return app_meta_opslaan(d)
     naam = str(d.get("naam", ""))
     m = app_map(naam)
     if actie == "installeer":
@@ -1523,6 +1584,17 @@ class Aanvraag(BaseHTTPRequestHandler):
                 return self.antwoord(200, {"schijven": schijvenoverzicht()})
             except Fout as f:
                 return self.antwoord(500, {"fout": str(f)})
+        if pad == "/api/apps/logo":
+            if not self.gebruiker():
+                return self.antwoord(401, {"fout": "Niet ingelogd"})
+            try:
+                lp = app_logo_pad(urllib.parse.parse_qs(urllib.parse.urlsplit(self.path).query).get("naam", [""])[0])
+                with open(lp, "rb") as f:
+                    inhoud = f.read()
+            except (Fout, OSError):
+                return self.antwoord(404, {"fout": "Geen logo"})
+            soort = {"png": "image/png", "jpg": "image/jpeg", "gif": "image/gif", "webp": "image/webp", "svg": "image/svg+xml"}[lp.rsplit(".", 1)[1]]
+            return self.antwoord(200, inhoud, soort, extra=[("Content-Security-Policy", "sandbox; default-src 'none'; style-src 'unsafe-inline'")])
         if pad in ("/api/apps", "/api/apps/compose", "/api/apps/logboek"):
             if not self.gebruiker():
                 return self.antwoord(401, {"fout": "Niet ingelogd"})
@@ -1613,7 +1685,7 @@ class Aanvraag(BaseHTTPRequestHandler):
                 return self.antwoord(401, {"fout": "Niet ingelogd"})
             try:
                 lengte = int(self.headers.get("Content-Length", 0))
-                if not 0 < lengte <= 65536 or "application/json" not in self.headers.get("Content-Type", ""):
+                if not 0 < lengte <= (700000 if self.path == "/api/apps/meta" else 65536) or "application/json" not in self.headers.get("Content-Type", ""):
                     raise ValueError
                 d = json.loads(self.rfile.read(lengte))
                 if not isinstance(d, dict):
