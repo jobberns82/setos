@@ -108,6 +108,7 @@
       el('b', 'ap-naam', a.titel || a.naam),
       el('span', `ap-sub klein${m && !b ? ' waarschuw' : ''}`, el('i', `ap-stip ${m && !b ? 'gestopt' : status}`), sub),
       el('span', 'ap-poort klein', a.poorten && a.poorten.length ? `:${a.poorten.slice(0, 3).join(' :')}` : `${a.containers} ${a.containers === 1 ? 'container' : 'containers'}`));
+    if (a.update) { const p = el('i', 'ap-upd'); p.title = 'Update beschikbaar'; t.append(p); }
     if (doel) { const l = el('a', 'ap-link'); l.href = doel; l.target = '_blank'; l.rel = 'noopener'; l.title = `Openen: ${doel}`; l.setAttribute('aria-label', `${a.titel || a.naam} openen`); t.append(l); t.classList.add('klik'); }
     const pot = el('button', 'ib ap-potlood'); pot.type = 'button'; pot.title = 'Bewerken'; pot.setAttribute('aria-label', `${a.titel || a.naam} bewerken`); pot.innerHTML = BIC.potlood;
     pot.addEventListener('click', () => { bewerk(a); });
@@ -161,6 +162,7 @@
   };
   const STATUS_TEKST = { actief: 'Draait', deels: 'Deels actief', gestopt: 'Gestopt', bezig: 'Bezig' };
   let rij = null;
+  let r_werk = null;
   function actieRij(a0, naarCompose) {
     const stip = el('i', 'ap-stip'); const naam = el('b', 'ar-naam', a0.titel || a0.naam);
     const status = el('span', 'ar-status'); const poorten = el('span', 'ar-poorten klein');
@@ -183,7 +185,26 @@
       for (const k of [herstart, stopStart]) k.disabled = !!b;
     }
     werk();
-    const r = el('div', 'ar-rij', stip, naam, status, poorten, iconen); r.werk = werk;
+    // tweede regel: update beschikbaar (met knop) en het hokje voor automatisch bijwerken
+    const updTekst = el('span', 'ar-updtekst'); const updKnop = knop('Bijwerken', 'knop', () => actie('bijwerken'));
+    const auto = el('input'); auto.type = 'checkbox'; auto.name = 'auto';
+    auto.addEventListener('change', async () => { try { await stuurApp('auto', { naam: a0.naam, aan: auto.checked }); } catch (e) { melding[a0.naam] = { fout: true, tekst: e.message }; } haalApps(); });
+    const autoLabel = el('label', 'vink ar-auto', auto, 'Automatisch bijwerken');
+    let det = null, detVoor = null;
+    async function laadDetails() {
+      const r = await fetch('/api/apps/updates').catch(() => null); const j = r ? await r.json().catch(() => ({})) : {};
+      det = ((j.apps || {})[a0.naam] || {}).details || []; werkUpd();
+    }
+    function werkUpd() {
+      const a = huidig(), b = bezig[a.naam];
+      updTekst.textContent = a.update ? ('Update beschikbaar' + (det && det.length ? ': ' + det.map((x) => (x.huidig && x.volgend ? `${x.dienst || x.image} ${x.huidig} → ${x.volgend}` : (x.dienst || x.image))).join(', ') : '')) : 'Deze app is actueel';
+      updTekst.classList.toggle('ar-upd-ja', !!a.update);
+      updKnop.hidden = !a.update; updKnop.disabled = !!b;
+      auto.checked = !!a.auto;
+      if (a.update && detVoor !== true) { detVoor = true; laadDetails(); } else if (!a.update) detVoor = false;
+    }
+    const werk0 = werk; r_werk = () => { werk0(); werkUpd(); };
+    const r = el('div', 'ar-blok', el('div', 'ar-rij', stip, naam, status, poorten, iconen), el('div', 'ar-upd', updTekst, updKnop, autoLabel)); r.werk = r_werk; r_werk();
     return r;
   }
   const rijBij = () => { if (rij && rij.werk) rij.werk(); };
@@ -337,5 +358,12 @@
   setInterval(() => { if (location.hash === '#apps' && (scherm === 'lijst' || scherm === 'bewerk') && !document.hidden && !document.querySelector('dialog[open]')) haalApps(); }, 4000);
 
   window.appsPagina = appsPagina;
-  window.appsAPI = { haalApps };
+  // Vanaf de pagina Updates direct naar de pagina van een app
+  async function openApp(naam) {
+    location.hash = '#apps'; scherm = 'lijst'; formulier = null;
+    if (!data || !(data.apps || []).some((x) => x.naam === naam)) await haalApps();
+    const a = ((data && data.apps) || []).find((x) => x.naam === naam);
+    if (a) bewerk(a);
+  }
+  window.appsAPI = { haalApps, openApp };
 })();

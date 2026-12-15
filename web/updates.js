@@ -7,6 +7,8 @@
   let sys = null;     // systeemupdates (apt)
   let sysFout = null;
   let sysTimer = null;
+  let apps = null;    // app-updates
+  let appsTimer = null;
   const SV = (p) => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">${p}</svg>`;
 
   async function post(pad, gegevens) {
@@ -35,6 +37,39 @@
     clearTimeout(sysTimer);
     if (sys && sys.taak.stand === 'bezig') sysTimer = setTimeout(haalSys, 2000);
     if (location.hash === '#updates' && !document.querySelector('dialog')) window.teken();
+  }
+  async function haalApps() {
+    try {
+      const r = await fetch('/api/apps/updates');
+      if (r.status === 401) return location.replace('/login');
+      apps = await r.json();
+    } catch { /* blijft zoals het was */ }
+    clearTimeout(appsTimer);
+    if (apps && apps.controleert) appsTimer = setTimeout(haalApps, 2000);
+    if (location.hash === '#updates' && !document.querySelector('dialog')) window.teken();
+  }
+  async function appsControleer() {
+    try { await fetch('/api/apps/controleer', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' }); } catch { /* de pagina toont de oude stand */ }
+    if (apps) apps.controleert = true;
+    window.teken(); haalApps();
+  }
+  function appsKaart() {
+    if (!apps) { haalApps(); return el('div', 'kaart ctlijst', el('div', 'upd-regel', 'App-updates laden…')); }
+    const lijst = Object.entries(apps.apps || {}).filter(([, r]) => r.update).sort(([a], [b]) => a.localeCompare(b));
+    const tijd = apps.laatste ? `gecontroleerd om ${new Date(apps.laatste * 1000).toLocaleTimeString('nl-NL', { hour: '2-digit', minute: '2-digit' })}` : 'nog niet gecontroleerd';
+    const kop = el('div', 'ct-bar', el('div', 'ct-barinfo', el('b', '', 'Apps'),
+      el('span', 'klein', apps.controleert ? 'Controleren…' : lijst.length ? `${lijst.length} ${lijst.length === 1 ? 'app heeft' : 'apps hebben'} een update` : `Alle apps zijn actueel, ${tijd}`)));
+    const verse = el('button', 'ib'); verse.type = 'button'; verse.title = 'Nu controleren'; verse.setAttribute('aria-label', 'Nu controleren'); verse.disabled = !!apps.controleert;
+    verse.innerHTML = SV('<path d="M20 11a8 8 0 0 0-14-4L4 9M4 4v5h5M4 13a8 8 0 0 0 14 4l2-2M20 20v-5h-5"/>');
+    verse.addEventListener('click', appsControleer);
+    kop.append(el('div', 'ct-acties', verse));
+    const rijen = lijst.map(([naam, r]) => {
+      const b = el('button', 'knop licht', 'Naar de app'); b.type = 'button';
+      b.addEventListener('click', () => window.appsAPI.openApp(naam));
+      const versies = (r.details || []).map((x) => (x.huidig && x.volgend ? `${x.huidig} → ${x.volgend}` : '')).filter(Boolean).join(', ');
+      return el('div', 'upd-regel', el('span', '', r.titel || naam, versies ? el('span', 'klein', `  ${versies}`) : ''), b);
+    });
+    return el('div', 'kaart ctlijst', kop, ...rijen);
   }
   async function sysActie(a) {
     sysFout = null;
@@ -109,7 +144,7 @@
         inhoud.push(el('div', 'upd-regel', el('span', 'klein', `Vorige versie: ${data.vorige}`), t));
       }
     }
-    return [el('div', 'kaart ctlijst', kop, ...inhoud), sysKaart()];
+    return [el('div', 'kaart ctlijst', kop, ...inhoud), appsKaart(), sysKaart()];
   }
   function sysKaart() {
     if (!sys) { haalSys(); return el('div', 'kaart ctlijst', el('div', 'upd-regel', 'Systeemupdates laden…')); }

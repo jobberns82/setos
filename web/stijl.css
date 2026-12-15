@@ -465,3 +465,16 @@ dialog .upd-notities{max-height:46vh;overflow:auto;margin:0;padding:12px 14px;bo
 .ar-keuze{display:block;width:100%;margin:6px 0;text-align:left}
 .cf-pagina textarea,.cf-kaart textarea[name=compose]{min-height:320px}
 @media(max-width:700px){.ar-rij{flex-wrap:wrap}.ar-status{flex-basis:100%;order:5}.ar-iconen{margin-left:auto}}
+
+/* 0.19.0: app-updates */
+.ap-upd{position:absolute;right:14px;top:14px;width:10px;height:10px;border-radius:50%;background:var(--accent);z-index:1;transition:right .12s}
+.ap-tegel:hover .ap-upd{right:44px}
+@media(hover:none){.ap-upd{right:44px}}
+.ar-blok{display:flex;flex-direction:column;border-bottom:1px solid var(--line);margin:0 0 4px}
+.ar-blok .ar-rij{border-bottom:0;margin:0;padding-bottom:8px}
+.ar-upd{display:flex;align-items:center;gap:12px;padding:0 0 12px 22px;font-size:.92rem;color:var(--muted)}
+.ar-upd .ar-updtekst{flex:1;min-width:0}
+.ar-upd .ar-upd-ja{color:var(--accent);font-weight:600}
+.ar-upd .knop{padding:5px 12px;min-height:0}
+.ar-auto{display:inline-flex;align-items:center;gap:6px;margin-left:auto;white-space:nowrap}
+@media(max-width:700px){.ar-upd{flex-wrap:wrap;padding-left:0}}

@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.19.0 (2026-12-15)
+- App-updates: setOS vergelijkt de images van elke app met de registry (alleen een HEAD-aanvraag, geen download). Dat gebeurt elke 6 uur en op de knop Nu controleren.
+- Updates-pagina: een aparte kaart Apps met de apps die een update hebben, en een knop Naar de app.
+- App-pagina: onder de actieregel staat de update (met versies) met een knop Bijwerken, en een hokje Automatisch bijwerken. Bijwerken haalt de nieuwe images op en maakt de containers opnieuw.
+- Apps-overzicht: een blauw stipje rechtsboven in de tegel als er een update is.
+
 ## 0.18.0 (2026-12-15)
 - App-pagina (potlood): bovenaan staat nu de regel uit Dock met stip, naam, status, poorten en pictogrammen voor herstarten, stoppen of starten, compose, informatie, logs en terminal. De status ververst zelf.
 - Terminal in een container is terug, nu per app (kies de container als er meer zijn). De WebSocket-terminal staat in een eigen module (`wsterminal.py`), zodat de terminal voor de server zelf die ook kan gebruiken.

@@ -1,6 +1,6 @@
 #!/usr/bin/python3
 """SetOS: beheerpaneel voor Debian. Alleen de standaardbibliotheek en python3-pam."""
-import wsterminal
+import appupdates, wsterminal
 import grp, hashlib, tempfile, urllib.parse, urllib.request, ipaddress, json, os, pwd, re, secrets, shutil, socket, subprocess, threading, time
 from http import cookies
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -988,7 +988,8 @@ def appslijst():
         bezig = next((t for t in taken.values() if t.get("app") == naam and not t["klaar"]), None)
         uit.append({"naam": naam, "containers": len(cs), "draait": draait, "poorten": poorten,
                     "status": "bezig" if bezig else "actief" if cs and draait == len(cs) else "deels" if draait else "gestopt",
-                    "data": os.path.join(lees_env(naam).get("APPDATA", "")), **app_meta(naam)})
+                    "data": os.path.join(lees_env(naam).get("APPDATA", "")), "update": appupdates.update_nodig(naam),
+                    "auto": bool(appupdates.staat["auto"].get(naam)), **app_meta(naam)})
     return uit
 
 def lees_env(naam):
@@ -1176,6 +1177,9 @@ def beheer_apps(actie, d, zelf):
         return compose_naar_formulier(d)
     if actie == "meta":
         return app_meta_opslaan(d)
+    if actie == "controleer":
+        appupdates.op_achtergrond()
+        return {}
     naam = str(d.get("naam", ""))
     m = app_map(naam)
     if actie == "installeer":
@@ -1199,9 +1203,20 @@ def beheer_apps(actie, d, zelf):
     if actie == "wijzig":
         controleer_compose(m, str(d.get("compose", "")))
         return app_taak(naam, [["up", "-d", "--remove-orphans"]], zelf)
+    if actie == "bijwerken":
+        return {"taak": appupdates.bijwerken(naam, zelf)}
+    if actie == "auto":
+        appupdates.zet_auto(naam, bool(d.get("aan")))
+        return {}
     if actie in ("start", "stop", "herstart"):
         return app_taak(naam, [{"start": ["start"], "stop": ["stop"], "herstart": ["restart"]}[actie]], zelf)
     raise Fout("Onbekende actie")
+
+def appnamen():
+    try:
+        return {n for n in os.listdir(APPS_MAP) if APP_NAAM.fullmatch(n) and os.path.isfile(os.path.join(APPS_MAP, n, "docker-compose.yml"))}
+    except OSError:
+        return set()
 
 def app_info(naam):
     m = app_map(naam)
@@ -1623,7 +1638,7 @@ class Aanvraag(BaseHTTPRequestHandler):
                 return self.antwoord(404, {"fout": "Geen logo"})
             soort = {"png": "image/png", "jpg": "image/jpeg", "gif": "image/gif", "webp": "image/webp", "svg": "image/svg+xml"}[lp.rsplit(".", 1)[1]]
             return self.antwoord(200, inhoud, soort, extra=[("Content-Security-Policy", "sandbox; default-src 'none'; style-src 'unsafe-inline'")])
-        if pad in ("/api/apps", "/api/apps/compose", "/api/apps/info", "/api/apps/logs", "/api/apps/terminal"):
+        if pad in ("/api/apps", "/api/apps/compose", "/api/apps/info", "/api/apps/logs", "/api/apps/terminal", "/api/apps/updates"):
             if not self.gebruiker():
                 return self.antwoord(401, {"fout": "Niet ingelogd"})
             q = urllib.parse.parse_qs(urllib.parse.urlsplit(self.path).query)
@@ -1641,6 +1656,11 @@ class Aanvraag(BaseHTTPRequestHandler):
                                                            + [{"pad": "systeem", "naam": "Systeemschijf", "vrij": shutil.disk_usage("/").free}]})
                 if pad == "/api/apps/compose":
                     return self.antwoord(200, {"compose": lees(os.path.join(app_map(naam), "docker-compose.yml"))})
+                if pad == "/api/apps/updates":
+                    o = appupdates.overzicht()
+                    for n, r in o["apps"].items():
+                        r["titel"] = app_meta(n).get("titel", "")
+                    return self.antwoord(200, o)
                 if pad == "/api/apps/info":
                     return self.antwoord(200, app_info(naam))
                 if pad == "/api/apps/logs":
@@ -1808,6 +1828,8 @@ class Aanvraag(BaseHTTPRequestHandler):
 if __name__ == "__main__":
     threading.Thread(target=meet_cpu, daemon=True).start()
     threading.Thread(target=tel_updates, daemon=True).start()
+    appupdates.init(Fout=Fout, schrijf=schrijf, appnamen=appnamen, app_containers=app_containers, app_taak=app_taak, taken=taken)
+    threading.Thread(target=appupdates.lus, daemon=True).start()
     if shutil.which("smbd") and not os.path.exists(SMB_EXTRA):
         try:   # eerste start: persoonlijke mappen staan echt uit, ook vóór de eerste share
             bewaar_shares(lees_shares())
