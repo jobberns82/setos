@@ -1,6 +1,6 @@
 #!/usr/bin/python3
 """SetOS: beheerpaneel voor Debian. Alleen de standaardbibliotheek en python3-pam."""
-import appupdates, metrics, wsterminal
+import appupdates, composetekst, metrics, wsterminal
 import grp, hashlib, tempfile, urllib.parse, urllib.request, ipaddress, json, os, pwd, re, secrets, shutil, socket, subprocess, threading, time
 from http import cookies
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -1059,9 +1059,35 @@ def appslijst():
 
 def lees_env(naam):
     try:
-        return dict(regel.split("=", 1) for regel in lees(os.path.join(app_map(naam), ".env")).splitlines() if "=" in regel)
+        regels = lees(os.path.join(app_map(naam), ".env")).splitlines()
     except OSError:
         return {}
+    uit = {}
+    for regel in regels:
+        if "=" not in regel or regel.lstrip().startswith("#"):
+            continue
+        k, w = regel.split("=", 1)
+        if len(w) >= 2 and w[0] == w[-1] == "'":
+            w = w[1:-1].replace("\\'", "'")
+        uit[k.strip()] = w
+    return uit
+
+ENV_NAAM = re.compile(r"[A-Za-z_][A-Za-z0-9_]*")
+
+def schrijf_env(map_, data, omgeving):
+    """Het .env-bestand van een app: APPDATA (door setOS) en de variabelen uit het formulier. Alleen root mag het lezen,
+    want er kunnen wachtwoorden in staan. Waarden staan tussen enkele aanhalingstekens, zodat Docker Compose ze letterlijk neemt."""
+    regels = [f"APPDATA={data}"]
+    for k, w in (omgeving or {}).items():
+        k, w = str(k), str(w)
+        if k == "APPDATA" or not ENV_NAAM.fullmatch(k):
+            continue
+        if "\n" in w or "\r" in w:
+            raise Fout(f"De waarde van {k} mag geen nieuwe regel bevatten")
+        regels.append(f"{k}='" + w.replace("'", "\\'") + "'")
+    pad = os.path.join(map_, ".env")
+    schrijf(pad, "\n".join(regels) + "\n")
+    os.chmod(pad, 0o600)
 
 def app_taak(naam, stappen, zelf):
     """Docker-commando's op de achtergrond (downloaden kan lang duren); de uitvoer is te volgen."""
@@ -1121,32 +1147,11 @@ def controleer_compose(map_, tekst):
 PROEFNAAM = "setosproef"   # projectnaam in de proefrun; komt voor in namen van volumes en netwerken
 SENTINEL = "/__SETOS_APPDATA__"   # staat in de proefrun op de plek van ${APPDATA}
 
-VARIABELE = re.compile(r"(?<!\$)\$\{([A-Za-z_][A-Za-z0-9_]*)([^}]*)\}")
-
-def lees_compose(tekst, soepel=False):
-    """Docker Compose zelf zet het bestand om naar JSON (zo hoeft SetOS geen YAML te kunnen lezen).
-    soepel (voor het formulier): variabelen zonder standaardwaarde, zoals ${NAAM} of ${NAAM:?uitleg}, krijgen tijdelijk
-    een eigen waarde; die wordt in het resultaat weer de oorspronkelijke tekst, zodat die ongewijzigd terug de compose in gaat."""
+def lees_compose(tekst, omgeving=None):
+    """Docker Compose zelf zet het bestand om naar JSON, met de variabelen zoals ze bij het installeren ook gelden."""
     if not tekst.strip() or len(tekst) > 60000:
         raise Fout("Vul een compose-bestand in")
-    omgeving = {**os.environ, "APPDATA": SENTINEL}
-    terugzet = {}   # tijdelijke waarde -> oorspronkelijke tekst
-    if soepel:
-        per_naam = {}
-        for m in VARIABELE.finditer(tekst):
-            naam, rest = m.group(1), m.group(2)
-            if naam == "APPDATA":
-                continue
-            if rest.startswith(("-", ":-", "+", ":+")):   # met standaardwaarde: Docker Compose vult die zelf in
-                per_naam.setdefault(naam, None)
-                continue
-            if per_naam.get(naam) is None or "?" in rest:
-                per_naam[naam] = m.group(0)
-        for naam, origineel in per_naam.items():
-            if origineel:
-                waarde = "/setos-var-%s-x" % naam   # een pad: zo is het ook als map geldig
-                omgeving[naam] = waarde
-                terugzet[waarde] = origineel
+    omgeving = {**os.environ, **{str(k): str(w) for k, w in (omgeving or {}).items() if ENV_NAAM.fullmatch(str(k))}, "APPDATA": SENTINEL}
     tmp = tempfile.mkdtemp(prefix="setos-")
     try:
         p = os.path.join(tmp, "docker-compose.proef.yml")
@@ -1159,19 +1164,6 @@ def lees_compose(tekst, soepel=False):
             cfg = json.loads(r.stdout)
         except ValueError:
             raise Fout("Het compose-bestand kon niet worden gelezen")
-        if terugzet:
-            volgorde = sorted(terugzet, key=len, reverse=True)
-            def terug(x):
-                if isinstance(x, str):
-                    for k in volgorde:
-                        x = x.replace(k, terugzet[k])
-                    return x
-                if isinstance(x, list):
-                    return [terug(i) for i in x]
-                if isinstance(x, dict):
-                    return {terug(k): terug(v) for k, v in x.items()}
-                return x
-            cfg = terug(cfg)
         return cfg
     finally:
         shutil.rmtree(tmp, ignore_errors=True)
@@ -1193,7 +1185,7 @@ def valideer_compose(d):
     if d.get("nieuw") is True and APP_NAAM.fullmatch(naam) and os.path.exists(os.path.join(APPS_MAP, naam)):
         fouten.append("Er is al een app met die naam")
     try:
-        cfg = lees_compose(str(d.get("compose", "")))
+        cfg = lees_compose(str(d.get("compose", "")), d.get("omgeving") if isinstance(d.get("omgeving"), dict) else None)
     except Fout as f:
         return {"fouten": fouten + [str(f)], "waarschuwingen": waarsch}
     diensten = cfg.get("services") or {}
@@ -1228,57 +1220,25 @@ def valideer_compose(d):
     return {"fouten": fouten, "waarschuwingen": waarsch}
 
 def compose_naar_formulier(d):
-    """Vertaalt een compose-bestand naar de velden van het formulier (per service).
-    Wat het formulier niet kent (andere volumes, poortbereiken, netwerken, healthcheck, enzovoort) blijft ongemoeid bewaard."""
-    cfg = lees_compose(str(d.get("compose", "")), soepel=True)
-    diensten = cfg.get("services") or {}
-    if not diensten:
-        return {"kan": False, "reden": "Er staat geen service in het bestand."}
-    lijst = []
-    for dienst, s in diensten.items():
-        poorten, poorten_extra, mappen, mappen_extra = [], [], [], []
-        for p in s.get("ports") or []:
-            if p.get("host_ip") or not str(p.get("published", "")).isdigit() or not p.get("target") or set(p) - {"mode", "target", "published", "protocol"}:
-                poorten_extra.append(p)
-            else:
-                poorten.append([str(p["published"]), str(p["target"]), p.get("protocol", "tcp")])
-        for v in s.get("volumes") or []:
-            if v.get("type") == "volume" and v.get("source") and not set(v) - {"type", "source", "target", "read_only", "volume"} and not v.get("volume"):
-                mappen.append([v["source"], v["target"], bool(v.get("read_only")), None])   # een volume met alleen een naam
-            elif v.get("type") != "bind" or not v.get("source") or set(v) - {"type", "source", "target", "read_only", "bind"}:
-                mappen_extra.append(v)
-            else:
-                opties = v.get("bind") or None
-                if opties == {"create_host_path": True}:   # dat zet Docker Compose zelf overal bij: geen eigen optie
-                    opties = None
-                mappen.append([v["source"], v["target"], bool(v.get("read_only")), opties])
-        env = [[k, "" if w is None else str(w)] for k, w in (s.get("environment") or {}).items()]
-        restart = s.get("restart") or "no"
-        extra = {}
-        for k, w in s.items():
-            if k in ("image", "ports", "volumes", "environment") or w is None:
-                continue
-            if k == "restart" and restart in ("no", "always", "unless-stopped", "on-failure"):
-                continue
-            if k == "networks" and set(w) <= {"default"}:
-                continue
-            extra[k] = w
-        lijst.append({"dienst": dienst, "image": s.get("image", ""), "restart": restart if "restart" not in extra else "no",
-                      "poorten": poorten, "poortenExtra": poorten_extra, "volumes": mappen, "volumesExtra": mappen_extra,
-                      "env": env, "extra": extra})
-    boven = {k: w for k, w in cfg.items() if k not in ("name", "services", "networks") and not k.startswith("x-") and w}
-    nw = {k: w for k, w in (cfg.get("networks") or {}).items() if k != "default"}
-    if nw:
-        boven["networks"] = nw
-    for soort in ("volumes", "networks"):   # namen en lege velden die Docker Compose zelf toevoegt weer weghalen
-        for k, w in (boven.get(soort) or {}).items():
-            if isinstance(w, dict):
-                if w.get("name") == f"{PROEFNAAM}_{k}":
-                    w.pop("name")
-                for leeg in [x for x, y in w.items() if y in ({}, None)]:
-                    w.pop(leeg)
-    uit = json.loads(json.dumps({"diensten": lijst, "boven": boven}).replace(SENTINEL, "${APPDATA}"))
-    return {"kan": True, "formulier": uit, "weggelaten": sorted(k for k in cfg if k.startswith("x-"))}
+    """Het formulier leest de tekst zoals hij er staat (zie composetekst.py); variabelen blijven variabelen."""
+    try:
+        m = composetekst.lees(str(d.get("compose", "")))
+    except composetekst.TekstFout as f:
+        return {"kan": False, "reden": str(f)}
+    return {"kan": True, "formulier": {"diensten": m["diensten"], "boven": {}}, "variabelen": m["variabelen"], "weggelaten": []}
+
+def formulier_toepassen(d):
+    """Een wijziging in het formulier op de tekst toepassen: alleen die waarde verandert, de rest blijft letterlijk staan."""
+    diensten = d.get("diensten")
+    if not isinstance(diensten, list):
+        raise Fout("Onbekend formulier")
+    try:
+        m = composetekst.pas_toe(str(d.get("compose", "")), diensten)
+    except composetekst.TekstFout as f:
+        return {"kan": False, "reden": str(f)}
+    except (TypeError, KeyError, IndexError, ValueError, AttributeError):
+        return {"kan": False, "reden": "Het formulier en de tekst lopen niet meer gelijk. Pas de tekst even aan om opnieuw te beginnen."}
+    return {"kan": True, "compose": m["compose"], "formulier": {"diensten": m["diensten"], "boven": {}}, "variabelen": m["variabelen"]}
 
 def beheer_apps(actie, d, zelf):
     if actie == "appdata":
@@ -1287,6 +1247,8 @@ def beheer_apps(actie, d, zelf):
         return valideer_compose(d)
     if actie == "lees":
         return compose_naar_formulier(d)
+    if actie == "pas-toe":
+        return formulier_toepassen(d)
     if actie == "meta":
         return app_meta_opslaan(d)
     if actie == "controleer":
@@ -1304,7 +1266,7 @@ def beheer_apps(actie, d, zelf):
         try:
             data = os.path.join(basis, naam)
             os.makedirs(data, exist_ok=True)
-            schrijf(os.path.join(m, ".env"), f"APPDATA={data}\n")
+            schrijf_env(m, data, d.get("omgeving") if isinstance(d.get("omgeving"), dict) else {})
             controleer_compose(m, str(d.get("compose", "")))
             werk_docker_wacht()
         except Exception:
@@ -1314,6 +1276,9 @@ def beheer_apps(actie, d, zelf):
     if not os.path.isfile(os.path.join(m, "docker-compose.yml")):
         raise Fout("Deze app bestaat niet (meer)")
     if actie == "wijzig":
+        if isinstance(d.get("omgeving"), dict):
+            oud = lees_env(naam)
+            schrijf_env(m, oud.get("APPDATA") or os.path.join(appdata() or "", naam), d["omgeving"])
         controleer_compose(m, str(d.get("compose", "")))
         return app_taak(naam, [["up", "-d", "--remove-orphans"]], zelf)
     if actie == "bijwerken":
@@ -1538,8 +1503,9 @@ def update_installeer(zelf, d):
         raise Fout("Het pakket is niet wat verwacht werd")
     if not shutil.which("systemd-run"):
         raise Fout("systemd-run ontbreekt")
-    # los van deze dienst, want dpkg herstart SetOS
-    subprocess.run(["systemd-run", "--unit", "setos-update", "--collect", "--no-block", "dpkg", "-i", deb], check=True, capture_output=True, timeout=30)
+    # los van deze dienst, want de installatie herstart SetOS; apt haalt ontbrekende vereisten (zoals python3-yaml) er zelf bij
+    subprocess.run(["systemd-run", "--unit", "setos-update", "--collect", "--no-block", "--setenv=DEBIAN_FRONTEND=noninteractive",
+                    "apt-get", "install", "-y", "--allow-downgrades", os.path.abspath(deb)], check=True, capture_output=True, timeout=30)
     print("SetOS", "terugzetten" if terug else "bijwerken", "naar", nieuw, "door", zelf, flush=True)
     return {"nieuw": nieuw}
 
@@ -1924,7 +1890,8 @@ class Aanvraag(BaseHTTPRequestHandler):
                                                             for w in wortels().values() if w["soort"] == "schijf"]
                                                            + [{"pad": "systeem", "naam": "Systeemschijf", "vrij": shutil.disk_usage("/").free}]})
                 if pad == "/api/apps/compose":
-                    return self.antwoord(200, {"compose": lees(os.path.join(app_map(naam), "docker-compose.yml"))})
+                    omg = {k: w for k, w in lees_env(naam).items() if k != "APPDATA"}
+                    return self.antwoord(200, {"compose": lees(os.path.join(app_map(naam), "docker-compose.yml")), "omgeving": omg})
                 if pad == "/api/apps/updates":
                     o = appupdates.overzicht()
                     for n, r in o["apps"].items():

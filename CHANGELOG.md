@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.25.0 (15 december 2026)
+
+- Compose en formulier, nieuwe opbouw: de tekst die je plakt is de baas. Het formulier leest de waarden zoals ze er staan (ook `${VARIABELEN}`), en een wijziging in het formulier vervangt alleen die ene waarde op zijn eigen plek. Opmerkingen, volgorde, `x-casaos`, `depends_on`, `healthcheck` en verwijzingen blijven letterlijk staan (nieuw: `app/composetekst.py`, met PyYAML).
+- Nieuw blok "Waarden voor de compose": setOS zoekt de `${...}` in de compose op en jij vult de waarden in, bijvoorbeeld een wachtwoord. Ze worden bewaard in het `.env`-bestand van de app (alleen leesbaar voor root), niet in de compose. Docker Compose gebruikt ze bij het controleren en installeren. Een lege verplichte waarde wordt gemeld.
+- De omweg uit 0.24.4 en 0.24.5 (tijdelijke waarden voor variabelen) is weg.
+- Opgelost: opslaan op de bewerkpagina van een bestaande app liep vast met "url is not defined" (sinds 0.18.0).
+- setOS bijwerken gaat nu via `apt-get install` in plaats van `dpkg -i`, zodat apt ontbrekende vereisten zelf ophaalt. Nieuw vereist pakket: `python3-yaml`.
+
 ## 0.24.5 (15 december 2026)
 
 - Nieuwe app: variabelen zonder standaardwaarde, zoals `${NAAM}` of `${NAAM:?uitleg}`, worden nu goed gelesen. Ze krijgen tijdelijk een eigen waarde via de omgeving en komen daarna ongewijzigd terug in de compose. Dit lost de fout "refers to undefined volume SETOSVERPLICHT0X" uit 0.24.4 op, en `${NAAM}` wordt in het formulier niet meer leeg.

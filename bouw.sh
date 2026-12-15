@@ -9,6 +9,7 @@ chmod 755 "$T"
 install -Dm755 app/server.py "$T/usr/lib/setos/server.py"
 install -Dm644 app/wsterminal.py "$T/usr/lib/setos/wsterminal.py"
 install -Dm644 app/metrics.py "$T/usr/lib/setos/metrics.py"
+install -Dm644 app/composetekst.py "$T/usr/lib/setos/composetekst.py"
 install -Dm644 app/appupdates.py "$T/usr/lib/setos/appupdates.py"
 install -Dm644 VERSIE "$T/usr/lib/setos/VERSIE"
 for f in web/*; do install -Dm644 "$f" "$T/usr/share/setos/$f"; done
@@ -20,7 +21,7 @@ Package: setos
 Version: $V
 Architecture: all
 Maintainer: jobberns82
-Depends: python3, python3-pam, systemd, samba, util-linux, fdisk, e2fsprogs, docker.io | docker-ce, docker-cli | docker.io | docker-ce-cli, docker-compose-v2 | docker-compose-plugin | docker-compose (>= 2)
+Depends: python3, python3-pam, python3-yaml, systemd, samba, util-linux, fdisk, e2fsprogs, docker.io | docker-ce, docker-cli | docker.io | docker-ce-cli, docker-compose-v2 | docker-compose-plugin | docker-compose (>= 2)
 Recommends: smartmontools
 Description: SetOS, visueel beheerpaneel voor Debian en Ubuntu
 EIND

@@ -88,7 +88,9 @@
     // ---- compose maken uit het formulier
     const q = (s) => JSON.stringify(String(s));
     const sleutel = (s) => (/^[A-Za-z0-9_.-]+$/.test(s) ? s : q(s));
-    const dienstNaam = (d, i) => d.dienst || (st.diensten.length === 1 ? naam : '') || `service${i + 1}`;
+    const dienstNaam = (d, i) => (d.auto && naam) || d.dienst || (st.diensten.length === 1 ? naam : '') || `service${i + 1}`;
+    const omgeving = { ...(o.omgeving || {}) };   // waarden voor ${VARIABELEN} in de compose; gaan naar .env van de app
+    let variabelen = [];
     function dienstRegels(ds, i) {
       const r = [`  ${sleutel(dienstNaam(ds, i))}:`, `    image: ${q(ds.image.trim())}`];
       if (!('restart' in ds.extra)) r.push(`    restart: ${q(ds.restart)}`);
@@ -149,10 +151,10 @@
             if (!v[0] && !v[1]) return;
             const [a, b] = huidig ? mapVelden[i] : [null, null];
             if (!v[0].trim()) slecht(a, 'Kies of typ de map op de server');
-            else if (!/^(\/|\$\{APPDATA\})/.test(v[0].trim()) && !/^[A-Za-z0-9][A-Za-z0-9_.-]*$/.test(v[0].trim())) slecht(a, 'Een map begint met / of met ${APPDATA}, of het is de naam van een volume');
-            else if (v[0].includes(':')) slecht(a, 'In een pad staat geen dubbele punt');
+            else if (!/^(\/|\.|~|\$\{)/.test(v[0].trim()) && !/^[A-Za-z0-9][A-Za-z0-9_.-]*$/.test(v[0].trim())) slecht(a, 'Een map begint met / of met ${APPDATA}, of het is de naam van een volume');
+            else if (zonderVar(v[0]).includes(':')) slecht(a, 'In een pad staat geen dubbele punt');
             if (!v[1].startsWith('/')) slecht(b, 'Het pad in de app begint met /');
-            else if (v[1].includes(':')) slecht(b, 'In een pad staat geen dubbele punt');
+            else if (zonderVar(v[1]).includes(':')) slecht(b, 'In een pad staat geen dubbele punt');
           });
           const namen = new Set();
           d.env.forEach((e, i) => {
@@ -163,9 +165,11 @@
             else namen.add(e[0].trim());
           });
         });
+        for (const v of variabelen) if (v.verplicht && !String(omgeving[v.naam] || '').length) f.push({ veld: varVelden[v.naam] || naamVeld || beeldVeld, tekst: v.uitleg || `Vul ${v.naam} in` });
       }
       return f;
     }
+    const zonderVar = (t) => String(t).replace(/\$\{[^}]*\}/g, 'x');
     // Hints verschijnen pas nadat je op Controleren of Installeren hebt gedrukt; een leeg formulier is geen fout. Hints zijn oranje, rood is alleen voor wat echt mislukt is.
     let getoond = false;
     function status(toon) {
@@ -174,7 +178,7 @@
       for (const v of kleur) v.classList.remove('ong');
       kleur = getoond ? f.map((x) => x.veld) : [];
       if (getoond) f.forEach((x) => { x.veld.classList.add('ong'); x.veld.title = x.tekst; });
-      if (o.pagina && !vanYaml && formKlopt) { yaml = genereer(); yamlVeld.value = yaml; yamlNota.textContent = ''; }   // is de tekst niet te lezen, dan blijft hij staan zoals jij hem typt
+      if (o.pagina && !vanYaml && formKlopt) planToepassen();   // alleen de veranderde waarde gaat de tekst in; is de tekst niet te lezen, dan blijft hij staan
       meldingen.replaceChildren(...(getoond ? f.slice(0, 4).map((x) => el('p', 'klein cf-let', x.tekst)) : []));
       return f;
     }
@@ -228,7 +232,7 @@
       tabKnoppen = st.diensten.map((d, di) => knop(dienstNaam(d, di), d === ds ? 'knop cf-dienst' : 'knop licht cf-dienst', () => { ds = d; tekenForm(); }));
       dienstNaamVeld.type = 'text'; dienstNaamVeld.placeholder = 'Naam van de service'; dienstNaamVeld.setAttribute('aria-label', 'Naam van de service');
       dienstNaamVeld.autocomplete = 'off'; dienstNaamVeld.spellcheck = false; dienstNaamVeld.autocapitalize = 'none'; dienstNaamVeld.value = dienstNaam(ds, st.diensten.indexOf(ds));
-      dienstNaamVeld.oninput = () => { ds.dienst = dienstNaamVeld.value; tabKnoppen[st.diensten.indexOf(ds)].textContent = dienstNaam(ds, st.diensten.indexOf(ds)); status(); };
+      dienstNaamVeld.oninput = () => { ds.auto = false; ds.dienst = dienstNaamVeld.value; tabKnoppen[st.diensten.indexOf(ds)].textContent = dienstNaam(ds, st.diensten.indexOf(ds)); status(); };
       const nieuweService = knop('Service toevoegen', 'knop licht cf-plus', () => {
         if (st.diensten.length === 1 && !ds.dienst) ds.dienst = naam || 'service1';
         const n = nieuweDienst(); n.dienst = `service${st.diensten.length + 1}`; st.diensten.push(n); ds = n; tekenForm();
@@ -319,10 +323,12 @@
       (modus === 'form' ? tekenForm : tekenYaml)();
     }
 
+    // alleen variabelen die de compose (nog) noemt; een weggehaalde variabele verdwijnt ook uit .env
+    const zichtbareOmgeving = () => Object.fromEntries(variabelen.map((v) => [v.naam, omgeving[v.naam] || '']).filter(([, w]) => w !== ''));
     const huidigYaml = () => (o.pagina ? yaml : modus === 'form' ? genereer() : yaml);
     async function servercheck() {
       uitslag.replaceChildren(el('p', 'klein', 'Bezig met controleren…'));
-      const v = await post('valideer', { compose: huidigYaml(), naam, nieuw: !!o.nieuw });
+      const v = await post('valideer', { compose: huidigYaml(), naam, nieuw: !!o.nieuw, omgeving: zichtbareOmgeving() });
       uitslag.replaceChildren(
         ...v.fouten.map((t) => el('p', 'klein waarschuw', `Fout: ${t}`)),
         ...v.waarschuwingen.map((t) => el('p', 'klein cf-let', `Let op: ${t}`)),
@@ -343,6 +349,75 @@
     const yamlNota = el('p', 'klein');
     let lezer = 0;
     yamlVeld.addEventListener('keydown', (e) => { if (e.key === 'Tab') { e.preventDefault(); const p = yamlVeld.selectionStart; yamlVeld.setRangeText('  ', p, yamlVeld.selectionEnd, 'end'); yamlVeld.dispatchEvent(new Event('input')); } });
+    let sjabloon = false;   // het lege begin-bestand: de service krijgt de naam van de app
+    // ---- formulier -> tekst: de server vervangt alleen wat anders is (zie composetekst.py)
+    let toepasser = 0, bezigToepassen = false, nogEens = false;
+    function planToepassen() { clearTimeout(toepasser); toepasser = setTimeout(toepassen, 250); }
+    const vul = (rijen, model, idx, gelijk) => {
+      const echt = rijen.filter((x) => String(x[0]).trim() || String(x[1]).trim());
+      if (echt.length !== model.length || !echt.every((x, k) => gelijk(x, model[k]))) return false;
+      for (const x of rijen) x[idx] = null;
+      echt.forEach((x, k) => { x[idx] = model[k][idx]; });
+      return true;
+    };
+    async function toepassen() {
+      if (bezigToepassen) { nogEens = true; return; }
+      bezigToepassen = true;
+      const tekst = yaml;
+      const stuur = st.diensten.map((d, i) => ({ dienst: dienstNaam(d, i), oud: d.oud || null, image: d.image, restart: d.restart, poorten: d.poorten, volumes: d.volumes, env: d.env }));
+      try {
+        const j = await post('pas-toe', { compose: tekst, diensten: stuur });
+        if (yamlVeld.value === tekst && yaml === tekst) {
+          if (!j.kan) { yamlNota.textContent = j.reden; }
+          else {
+            yamlVeld.value = yaml = j.compose; yamlNota.textContent = '';
+            const t = (x) => String(x).trim();
+            const md = j.formulier.diensten;
+            let klopt = md.length === st.diensten.length;
+            if (klopt) st.diensten.forEach((d, i) => {
+              const m = md[i];
+              d.oud = m.oud;
+              klopt = klopt && vul(d.poorten, m.poorten, 3, (x, y) => t(x[0]) === y[0] && t(x[1]) === y[1] && (x[2] || 'tcp') === y[2])
+                && vul(d.volumes, m.volumes, 4, (x, y) => t(x[0]) === y[0] && t(x[1]) === y[1] && !!x[2] === y[2])
+                && vul(d.env, m.env, 2, (x, y) => t(x[0]) === y[0] && String(x[1]) === y[1]);
+            });
+            if (!klopt) {   // zelden (bijvoorbeeld een rij leeggemaakt en weer gevuld): het formulier opnieuw uit de tekst
+              const open = st.diensten.indexOf(ds);
+              st.diensten = md.map((d) => ({ ...nieuweDienst(), ...d })); ds = st.diensten[Math.min(open, st.diensten.length - 1)];
+              vanYaml = true; tekenForm(); vanYaml = false;
+            }
+            toonVariabelen(j.variabelen || []);
+          }
+        }
+      } catch (e) { yamlNota.textContent = e.message; }
+      bezigToepassen = false;
+      if (nogEens) { nogEens = false; toepassen(); }
+    }
+    // ---- waarden voor ${VARIABELEN}: bewaard in .env van de app, niet in de compose (dus ook geen wachtwoorden in de tekst)
+    const varBlok = el('div', 'cf-sectie cf-vars');
+    let varVelden = {};
+    let varNamen = '';
+    function toonVariabelen(lijst) {
+      variabelen = lijst;
+      const namen = lijst.map((v) => v.naam).join(',');
+      if (namen === varNamen) return;   // zelfde lijst: velden laten staan (anders raak je je cursor kwijt)
+      varNamen = namen; varVelden = {};
+      if (!lijst.length) { varBlok.replaceChildren(); varBlok.hidden = true; return; }
+      varBlok.hidden = false;
+      const rijen = lijst.map((v) => {
+        const i = el('input'); i.type = /PASS|WACHTWOORD|SECRET|TOKEN|KEY/i.test(v.naam) ? 'password' : 'text';
+        i.value = omgeving[v.naam] || ''; i.autocomplete = 'off'; i.spellcheck = false; i.autocapitalize = 'none';
+        i.placeholder = v.verplicht ? (v.uitleg || 'Verplicht') : v.standaard ? `Standaard: ${v.standaard}` : 'Mag leeg blijven';
+        i.setAttribute('aria-label', v.naam);
+        i.addEventListener('input', () => { omgeving[v.naam] = i.value; status(); });
+        varVelden[v.naam] = i;
+        return el('div', 'cf-rij cf-varrij', el('span', 'cf-varnaam', v.naam), el('div', 'cf-breed', i));
+      });
+      varBlok.replaceChildren(
+        el('div', 'cf-sectiekop', el('div', 'cf-kop', el('b', '', 'Waarden voor de compose'),
+          el('span', 'klein', 'De compose vraagt om deze waarden. Ze worden bewaard in het .env-bestand van de app, niet in de compose zelf.'))),
+        ...rijen);
+    }
     async function leesYaml() {
       if (!yaml.trim()) { yamlNota.textContent = ''; return; }
       const uitleg = (t) => `Het formulier past zich aan zodra de tekst klopt. ${String(t).replace(/failed to parse \S+?:\s*/, '')}`;
@@ -351,6 +426,8 @@
         if (yaml !== yamlVeld.value) return;
         if (!j.kan) { zetKlopt(false); yamlNota.textContent = uitleg(j.reden); return; }
         st.diensten = j.formulier.diensten.map((d) => ({ ...nieuweDienst(), ...d })); st.boven = j.formulier.boven || {}; ds = st.diensten[0];
+        if (sjabloon) { st.diensten[0].auto = true; sjabloon = false; }
+        toonVariabelen(j.variabelen || []);
         zetKlopt(true); vanYaml = true; tekenForm(); vanYaml = false;
         yamlNota.textContent = j.weggelaten.length ? `Weggelaten: ${j.weggelaten.join(', ')} (instellingen van ZimaOS die hier niet nodig zijn).` : '';
       } catch (e) { vanYaml = false; zetKlopt(false); yamlNota.textContent = uitleg(e.message); }
@@ -362,7 +439,7 @@
     const hoofd = o.pagina ? el('div', 'cf-hoofd cf-pagina',
       ...(naamVeld ? [el('label', 'cf-veld cf-naam', el('span', 'klein', 'Naam van de app'), naamVeld)] : []),
       el('div', 'cf-blok', el('b', '', 'Compose'), yamlVeld, yamlNota, el('p', 'klein', 'Gebruik ${APPDATA} voor de map van deze app op de appdata-schijf, bijvoorbeeld ${APPDATA}/config:/config.')),
-      el('div', 'cf-blok', el('b', '', 'Formulier'), inhoud, meldingen, el('div', 'cf-controle', controleKnop), uitslag)) : el('div', 'cf-hoofd',
+      el('div', 'cf-blok', el('b', '', 'Formulier'), varBlok, inhoud, meldingen, el('div', 'cf-controle', controleKnop), uitslag)) : el('div', 'cf-hoofd',
       el('div', 'cf-top',
         ...(naamVeld ? [el('label', 'cf-veld', el('span', 'klein', 'Naam van de app'), naamVeld)] : [el('p', 'klein', `App: ${o.naam}`)]),
         kop),
@@ -372,13 +449,13 @@
     o.maak(o.titel, [hoofd], {
       tekst: o.tekst,
       doe: async () => {
-        if (o.pagina && o.compose && huidigYaml() === o.compose) return o.doe(naam, o.compose);   // alleen naam, adres of logo aangepast: het bestand zelf blijft ongemoeid
+        if (o.pagina && o.compose && huidigYaml() === o.compose && JSON.stringify(zichtbareOmgeving()) === JSON.stringify(o.omgeving || {})) return o.doe(naam, o.compose, null);   // alleen naam, adres of logo aangepast: het bestand zelf blijft ongemoeid
         const f = status(true);
         const stil = (t) => Object.assign(new Error(t), { stil: true });   // de melding staat al in het venster; geen tweede rode regel
         if (f.length) throw stil(f[0].tekst);
         const v = await servercheck();
         if (v.fouten.length) throw stil(v.fouten[0]);
-        return o.doe(naam, huidigYaml());
+        return o.doe(naam, huidigYaml(), zichtbareOmgeving());
       },
     }, false, true);
     tabForm.className = modus === 'form' ? 'knop' : 'knop licht'; tabYaml.className = modus === 'yaml' ? 'knop' : 'knop licht';
@@ -386,7 +463,7 @@
     if (o.pagina && o.compose) vanYaml = true;
     (modus === 'form' ? tekenForm : tekenYaml)();
     vanYaml = false;
-    if (o.pagina) { if (o.compose) { yamlVeld.value = yaml = o.compose; leesYaml(); } else yamlVeld.value = yaml = genereer(); }
+    if (o.pagina) { if (o.compose) { yamlVeld.value = yaml = o.compose; } else { yamlVeld.value = yaml = genereer(); sjabloon = true; } leesYaml(); }
   }
 
   window.composeVenster = composeVenster;

@@ -560,3 +560,8 @@ dialog .upd-notities{max-height:46vh;overflow:auto;margin:0;padding:12px 14px;bo
 @keyframes net-vloei{0%,100%{transform:translateY(0)}50%{transform:translateY(calc(var(--richt) * 2px))}}
 @media(prefers-reduced-motion:reduce){.net-pijl{animation:none!important}}
 .cf-uit{opacity:.45;pointer-events:none}
+/* 0.25.0: waarden voor de compose (variabelen) */
+.cf-varrij{grid-template-columns:minmax(0,1fr) minmax(0,1fr) 96px 34px}
+.cf-varrij .cf-breed{grid-column:2 / -1}
+.cf-varnaam{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:13px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+@media(max-width:640px){.cf-varrij{grid-template-columns:minmax(0,1fr)}.cf-varrij .cf-breed{grid-column:auto}}
