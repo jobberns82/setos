@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.13.1 (2026-12-15)
+- Apps: het overzicht toont de apps als vierkante tegels (naam, status, poort). Nieuwe app opent een eigen scherm met Compose en formulier; na Installeren ben je terug in het overzicht.
+
 ## 0.13.0 (2026-12-15)
 - De pagina Containers is weg. Daarvoor in de plaats komt de pagina Apps: het compose-bestand staat bovenaan en het formulier eronder, op de pagina zelf (geen pop-up meer). Ze passen elkaar direct aan: typ je in Compose, dan vult het formulier zich; vul je het formulier in, dan verandert de tekst.
 - Panelen hebben weer ronde hoeken. De linker zijbalk blijft op alle schermen.

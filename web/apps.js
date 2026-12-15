@@ -34,7 +34,7 @@
       const t = await r.json();
       bezig[naam].regel = (t.log && t.log.length ? t.log[t.log.length - 1] : t.huidig) || 'Bezig…';
       bezig[naam].log = t.log || [];
-      if (t.klaar) { if (t.fout) melding[naam] = { fout: true, tekst: t.fout, log: t.log || [] }; else gelukt[naam] = true; break; }
+      if (t.klaar) { if (t.fout) melding[naam] = { fout: true, tekst: t.fout, log: t.log || [] }; break; }
       teken();
     }
     delete bezig[naam];
@@ -59,9 +59,10 @@
     { tekst: 'Opslaan', doe: (v) => stuurApp('appdata', { schijf: v.schijf }) });
   }
 
-  // ---- de pagina Apps: Compose bovenaan, het formulier eronder, alles op de pagina zelf
-  const gelukt = {};   // app -> true zodra de installatie klaar is
+  // ---- de pagina Apps: overzicht met tegels; Nieuwe app opent een eigen scherm met Compose bovenaan en het formulier eronder
   let formulier = null;
+  let scherm = 'lijst';   // 'lijst' of 'nieuw'
+  function naarLijst() { formulier = null; scherm = 'lijst'; teken(); haalApps(); }
   function bouwFormulier() {
     const fout = el('p', 'fout');
     const ok = el('button', 'knop', 'Installeren'); ok.type = 'button';
@@ -71,31 +72,49 @@
       maak: (titel, inhoud, actie) => {
         ok.addEventListener('click', async () => {
           ok.disabled = true; fout.textContent = '';
-          try { await actie.doe(); formulier = null; teken(); }
+          try { await actie.doe(); naarLijst(); }
           catch (er) { if (!er.stil) fout.textContent = er.message; }
           ok.disabled = false;
         });
-        doos.append(el('h2', '', titel), ...inhoud, fout, el('div', 'knoppen', ok));
+        doos.append(el('h2', '', titel), ...inhoud, fout, el('div', 'knoppen', knop('Annuleren', 'knop licht', naarLijst), ok));
         return doos;
       } });
     return doos;
   }
+  const STATUS = { actief: 'Actief', deels: 'Deels actief', gestopt: 'Gestopt', bezig: 'Bezig' };
+  function tegel(a) {
+    const b = bezig[a.naam], m = melding[a.naam];
+    const status = b ? 'bezig' : a.status;
+    const sub = b ? b.regel : m ? m.tekst : STATUS[status] || a.status;
+    const l = el('span', 'ap-letter', (a.naam[0] || '?').toUpperCase());
+    return el('div', `ap-tegel${m && !b ? ' fout' : ''}`, l,
+      el('b', 'ap-naam', a.naam),
+      el('span', `ap-sub klein${m && !b ? ' waarschuw' : ''}`, el('i', `ap-stip ${m && !b ? 'gestopt' : status}`), sub),
+      el('span', 'ap-poort klein', a.poorten && a.poorten.length ? `:${a.poorten.slice(0, 3).join(' :')}` : `${a.containers} ${a.containers === 1 ? 'container' : 'containers'}`));
+  }
   function appsPagina() {
     const ad = data || {};
     if (!data && !laden) { laden = true; haalApps().finally(() => { laden = false; }); }
+    if (scherm === 'nieuw') {
+      if (!formulier) formulier = bouwFormulier();
+      return [el('div', 'ap-bar', knop('← Apps', 'knop licht', naarLijst)), formulier];
+    }
+    const nieuw = knop('+ Nieuwe app', 'knop', () => { scherm = 'nieuw'; teken(); });
+    nieuw.disabled = !ad.appdata_ok;
+    const aantal = (ad.apps || []).length;
     const sch = el('div', 'ap-bar',
-      el('span', `klein${ad.appdata_ok ? '' : ' waarschuw'}`, !data ? 'Laden…' : !ad.appdata ? 'Kies eerst een schijf voor de appdata'
-        : !ad.appdata_ok ? `De schijf van ${ad.appdata} is niet aangekoppeld`
-          : `Appdata: ${ad.appdata}${ad.appdata === ad.systeem ? ' (systeemschijf)' : ''} · ${maat(ad.vrij)} vrij`),
-      ...(data ? [knop('Schijf kiezen', 'knop licht', kiesAppdata)] : []));
-    if (!formulier) formulier = bouwFormulier();
-    const regels = [
-      ...Object.entries(bezig).map(([n, b]) => el('div', 'ap-regel', el('b', '', n), el('span', 'klein', b.regel))),
-      ...Object.entries(melding).map(([n, m]) => el('div', 'ap-regel', el('b', '', n), el('span', 'klein waarschuw', m.tekst))),
-      ...Object.keys(gelukt).filter((n) => !bezig[n] && !melding[n]).map((n) => el('div', 'ap-regel', el('b', '', n), el('span', 'klein ok', 'Geïnstalleerd en gestart'))),
-    ];
-    return [sch, ...(regels.length ? [el('div', 'kaart', ...regels)] : []), formulier];
+      el('div', 'ap-kop', el('b', '', !data ? 'Laden…' : `${aantal} ${aantal === 1 ? 'app' : 'apps'}`),
+        el('span', `klein${ad.appdata_ok ? '' : ' waarschuw'}`, !data ? '' : !ad.appdata ? 'Kies eerst een schijf voor de appdata'
+          : !ad.appdata_ok ? `De schijf van ${ad.appdata} is niet aangekoppeld`
+            : `Appdata: ${ad.appdata}${ad.appdata === ad.systeem ? ' (systeemschijf)' : ''} · ${maat(ad.vrij)} vrij`)),
+      el('div', 'ap-knoppen', ...(data ? [knop('Schijf kiezen', 'knop licht', kiesAppdata)] : []), nieuw));
+    const namen = new Set((ad.apps || []).map((a) => a.naam));
+    const bijna = Object.keys(bezig).filter((n) => !namen.has(n)).map((n) => ({ naam: n, status: 'bezig', containers: 0, poorten: [] }));
+    const tegels = [...(ad.apps || []), ...bijna].map(tegel);
+    return [sch, tegels.length ? el('div', 'ap-raster', ...tegels)
+      : el('div', 'kaart', el('div', 'klein', data ? (ad.appdata_ok ? 'Nog geen apps. Kies + Nieuwe app en plak een compose-bestand.' : 'Kies eerst een schijf voor de appdata, daarna kun je apps installeren.') : 'Laden…'))];
   }
+  setInterval(() => { if (location.hash === '#apps' && scherm === 'lijst' && !document.hidden && !document.querySelector('dialog[open]')) haalApps(); }, 4000);
 
   window.appsPagina = appsPagina;
   window.appsAPI = { haalApps };
