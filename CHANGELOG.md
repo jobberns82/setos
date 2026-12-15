@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.13.0 (2026-12-15)
+- De pagina Containers is weg. Daarvoor in de plaats komt de pagina Apps: het compose-bestand staat bovenaan en het formulier eronder, op de pagina zelf (geen pop-up meer). Ze passen elkaar direct aan: typ je in Compose, dan vult het formulier zich; vul je het formulier in, dan verandert de tekst.
+- Panelen hebben weer ronde hoeken. De linker zijbalk blijft op alle schermen.
+- Het stoppen, bewerken en verwijderen van bestaande apps en de containerlijst zijn uit de interface gehaald; dat gebeurt voortaan in Dock.
+
 ## 0.12.4 (2026-12-14)
 - Containers: de bovenbalk staat los boven de tabel; de tabel heeft zijn eigen rand.
 

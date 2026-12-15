@@ -78,8 +78,10 @@
     const nieuweDienst = () => ({ dienst: '', image: '', restart: 'unless-stopped', poorten: [], poortenExtra: [], volumes: [], volumesExtra: [], env: [], extra: {} });
     const st = { diensten: [nieuweDienst()], boven: {} };
     let ds = st.diensten[0];   // de service die in het formulier open staat
-    let modus = o.compose ? 'yaml' : 'form';
+    let modus = o.compose && !o.pagina ? 'yaml' : 'form';
     let yaml = o.compose || '';
+    let formKlopt = true;   // pagina: false zolang de tekst in Compose niet te lezen is
+    let vanYaml = false;    // pagina: het formulier wordt net uit de tekst gevuld; de tekst zelf niet overschrijven
     let naam = o.naam || '';
 
     // ---- compose maken uit het formulier
@@ -116,7 +118,7 @@
       const f = [];
       const slecht = (veld, tekst) => f.push({ veld, tekst });
       if (naamVeld && !APP_NAAM.test(naam)) slecht(naamVeld, naam ? 'Gebruik kleine letters, cijfers, - of _ en begin met een letter of cijfer' : 'Geef de app een naam');
-      if (modus === 'form') {
+      if (modus === 'form' && formKlopt) {
         const meer = st.diensten.length > 1;
         const gezienPoort = new Set();
         const gezienNaam = new Set();
@@ -171,6 +173,7 @@
       for (const v of kleur) v.classList.remove('ong');
       kleur = getoond ? f.map((x) => x.veld) : [];
       if (getoond) f.forEach((x) => { x.veld.classList.add('ong'); x.veld.title = x.tekst; });
+      if (o.pagina && !vanYaml) { yaml = genereer(); yamlVeld.value = yaml; formKlopt = true; yamlNota.textContent = ''; }
       meldingen.replaceChildren(...(getoond ? f.slice(0, 4).map((x) => el('p', 'klein cf-let', x.tekst)) : []));
       return f;
     }
@@ -230,7 +233,7 @@
       const restart = el('select'); restart.name = 'herstart'; restart.setAttribute('aria-label', 'Herstarten');
       for (const [w, t] of RESTART) { const op = el('option', '', t); op.value = w; op.selected = w === ds.restart; restart.append(op); }
       restart.disabled = 'restart' in ds.extra;
-      restart.addEventListener('change', () => { ds.restart = restart.value; });
+      restart.addEventListener('change', () => { ds.restart = restart.value; status(); });
 
       const poorten = ds.poorten.map((p, i) => {
         const a = inv('Poort op de server', p[0], (w) => { p[0] = w; }, 'numeric');
@@ -248,7 +251,7 @@
         kies.addEventListener('click', () => kiesMap((pad) => { v[0] = pad; a.value = pad; status(); },
           (v[1].split('/').filter(Boolean).pop() || 'data').replace(/[^A-Za-z0-9_.-]/g, '') || 'data'));
         const ro = el('input'); ro.type = 'checkbox'; ro.name = 'alleenlezen'; ro.checked = v[2]; ro.setAttribute('aria-label', 'Alleen lezen');
-        ro.addEventListener('change', () => { v[2] = ro.checked; });
+        ro.addEventListener('change', () => { v[2] = ro.checked; status(); });
         mapVelden.push([a, b]);
         return el('div', 'cf-rij', el('div', 'cf-pathveld', a, kies), b, el('label', 'cf-lezen', ro), min(ds.volumes, i));
       });
@@ -311,7 +314,7 @@
       (modus === 'form' ? tekenForm : tekenYaml)();
     }
 
-    const huidigYaml = () => (modus === 'form' ? genereer() : yaml);
+    const huidigYaml = () => (o.pagina ? yaml : modus === 'form' ? genereer() : yaml);
     async function servercheck() {
       uitslag.replaceChildren(el('p', 'klein', 'Bezig met controleren…'));
       const v = await post('valideer', { compose: huidigYaml(), naam, nieuw: !!o.nieuw });
@@ -329,8 +332,33 @@
       controleKnop.disabled = false;
     });
 
+    // Pagina-uitvoering: Compose staat bovenaan, het formulier eronder; ze passen elkaar direct aan
+    const yamlVeld = el('textarea'); yamlVeld.name = 'compose'; yamlVeld.rows = 12; yamlVeld.spellcheck = false; yamlVeld.setAttribute('aria-label', 'Compose-bestand');
+    yamlVeld.placeholder = 'services:\n  mijnapp:\n    image: ...\n    ports:\n      - "8080:80"\n    volumes:\n      - ${APPDATA}/config:/config\n    restart: unless-stopped';
+    const yamlNota = el('p', 'klein');
+    let lezer = 0;
+    yamlVeld.addEventListener('keydown', (e) => { if (e.key === 'Tab') { e.preventDefault(); const p = yamlVeld.selectionStart; yamlVeld.setRangeText('  ', p, yamlVeld.selectionEnd, 'end'); yamlVeld.dispatchEvent(new Event('input')); } });
+    yamlVeld.addEventListener('input', () => {
+      yaml = yamlVeld.value; clearTimeout(lezer);
+      lezer = setTimeout(async () => {
+        if (!yaml.trim()) { yamlNota.textContent = ''; return; }
+        try {
+          const j = await post('lees', { compose: yaml });
+          if (yaml !== yamlVeld.value) return;
+          if (!j.kan) { formKlopt = false; yamlNota.textContent = `Het formulier past zich aan zodra de tekst klopt. ${String(j.reden).replace(/failed to parse \S+?:\s*/, '')}`; return; }
+          st.diensten = j.formulier.diensten.map((d) => ({ ...nieuweDienst(), ...d })); st.boven = j.formulier.boven || {}; ds = st.diensten[0];
+          vanYaml = true; formKlopt = true; tekenForm(); vanYaml = false;
+          yamlNota.textContent = j.weggelaten.length ? `Weggelaten: ${j.weggelaten.join(', ')} (instellingen van ZimaOS die hier niet nodig zijn).` : '';
+        } catch (e) { vanYaml = false; formKlopt = false; yamlNota.textContent = `Het formulier past zich aan zodra de tekst klopt. ${e.message.replace(/failed to parse \S+?:\s*/, '')}`; }
+      }, 450);
+    });
+    inhoud.addEventListener('input', () => { if (o.pagina) status(); });
+    inhoud.addEventListener('change', () => { if (o.pagina) status(); });
     const kop = el('div', 'cf-tabs', tabForm, tabYaml);
-    const hoofd = el('div', 'cf-hoofd',
+    const hoofd = o.pagina ? el('div', 'cf-hoofd cf-pagina',
+      ...(naamVeld ? [el('label', 'cf-veld cf-naam', el('span', 'klein', 'Naam van de app'), naamVeld)] : []),
+      el('div', 'cf-blok', el('b', '', 'Compose'), yamlVeld, yamlNota, el('p', 'klein', 'Gebruik ${APPDATA} voor de map van deze app op de appdata-schijf, bijvoorbeeld ${APPDATA}/config:/config.')),
+      el('div', 'cf-blok', el('b', '', 'Formulier'), inhoud, meldingen, el('div', 'cf-controle', controleKnop), uitslag)) : el('div', 'cf-hoofd',
       el('div', 'cf-top',
         ...(naamVeld ? [el('label', 'cf-veld', el('span', 'klein', 'Naam van de app'), naamVeld)] : [el('p', 'klein', `App: ${o.naam}`)]),
         kop),
@@ -350,6 +378,7 @@
     }, false, true);
     tabForm.className = modus === 'form' ? 'knop' : 'knop licht'; tabYaml.className = modus === 'yaml' ? 'knop' : 'knop licht';
     (modus === 'form' ? tekenForm : tekenYaml)();
+    if (o.pagina) { yamlVeld.value = yaml = genereer(); }
   }
 
   window.composeVenster = composeVenster;

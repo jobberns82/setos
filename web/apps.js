@@ -1,5 +1,5 @@
-// Apps: logica voor Docker Compose-apps (installeren, bewerken, verwijderen); de weergave staat in containers.js. Gebruikt el, knop, veld, venster, metLabel, maat uit app.js
-// en keuzemenu/BIC uit bestanden.js. Eigen scope; alleen appsPagina en haalApps zijn van buiten te gebruiken.
+// Apps: logica voor Docker Compose-apps (alleen installeren); de pagina Apps staat onderaan. Gebruikt el, knop, veld, venster, metLabel, maat uit app.js
+// en keuzemenu/BIC uit bestanden.js. Eigen scope; alleen appsPagina en appsAPI.haalApps zijn van buiten te gebruiken.
 (() => {
   let data = null;
   let laden = false;
@@ -34,7 +34,7 @@
       const t = await r.json();
       bezig[naam].regel = (t.log && t.log.length ? t.log[t.log.length - 1] : t.huidig) || 'Bezig…';
       bezig[naam].log = t.log || [];
-      if (t.klaar) { if (t.fout) melding[naam] = { fout: true, tekst: t.fout, log: t.log || [] }; break; }
+      if (t.klaar) { if (t.fout) melding[naam] = { fout: true, tekst: t.fout, log: t.log || [] }; else gelukt[naam] = true; break; }
       teken();
     }
     delete bezig[naam];
@@ -46,46 +46,6 @@
     if (breed) d.classList.add('breed');
     return d;
   };
-  function installeer() {
-    composeVenster({ maak: appVenster, titel: 'App installeren', nieuw: true, tekst: 'Installeren',
-      doe: (naam, compose) => stuurApp('installeer', { naam, compose }) });
-  }
-  async function bewerk(app) {
-    const r = await fetch(`/api/apps/compose?naam=${encodeURIComponent(app.naam)}`);
-    const d = await r.json().catch(() => ({}));
-    if (!r.ok) { melding[app.naam] = { fout: true, tekst: d.fout || 'Lezen is niet gelukt' }; return teken(); }
-    composeVenster({ maak: appVenster, titel: `${app.naam} bewerken`, naam: app.naam, compose: d.compose, nieuw: false,
-      tekst: 'Opslaan en starten', doe: (naam, compose) => stuurApp('wijzig', { naam, compose }) });
-  }
-  function verwijder(app) {
-    const ww = veld('wachtwoord', 'password', 'Wachtwoord'); ww.autocomplete = 'current-password';
-    const wwRij = metLabel('Je eigen wachtwoord (nodig om de appdata te wissen)', ww); wwRij.hidden = true;
-    const v = vink('data', 'Ook de appdata wissen');
-    v.querySelector('input').addEventListener('change', (e) => { wwRij.hidden = !e.target.checked; });
-    appVenster(`${app.naam} verwijderen`, [
-      el('p', 'klein', `De containers worden gestopt en verwijderd. De appdata in ${app.data} blijft staan, tenzij je hieronder kiest om die te wissen.`),
-      v, wwRij],
-    { tekst: 'Verwijderen', doe: (x) => {
-      if (x.data && !x.wachtwoord) throw new Error('Vul je wachtwoord in om de appdata te wissen');
-      return stuurApp('verwijder', { naam: app.naam, data: x.data, wachtwoord: x.data ? x.wachtwoord : '' });
-    } }, true);
-  }
-  async function logboek(app) {
-    const pre = el('pre', 'logboek', 'Laden…');
-    const d = el('dialog', 'breed');
-    const sluit = knop('Sluiten', 'knop licht', () => d.close());
-    const ververs = knop('Vernieuwen', 'knop licht', () => laad());
-    d.append(el('div', 'logkop', el('h2', '', `Logboek van ${app.naam}`)), pre, el('div', 'knoppen', ververs, sluit));
-    d.addEventListener('close', () => d.remove());
-    document.body.append(d); d.showModal();
-    async function laad() {
-      const r = await fetch(`/api/apps/logboek?naam=${encodeURIComponent(app.naam)}`);
-      const j = await r.json().catch(() => ({}));
-      pre.textContent = r.ok ? (j.logboek || 'Nog geen meldingen.') : (j.fout || 'Lezen is niet gelukt');
-      pre.scrollTop = pre.scrollHeight;
-    }
-    laad();
-  }
   function kiesAppdata() {
     const keuze = el('select'); keuze.name = 'schijf'; keuze.setAttribute('aria-label', 'Schijf');
     for (const s of data.schijven) {
@@ -99,7 +59,44 @@
     { tekst: 'Opslaan', doe: (v) => stuurApp('appdata', { schijf: v.schijf }) });
   }
 
-  // De pagina zelf staat in containers.js; hier blijft de logica voor installeren, bewerken en verwijderen.
-  window.appsAPI = { installeer, kiesAppdata, bewerk, verwijder, stuurApp, haalApps, bezig, melding, data: () => data };
-  window.bewerkApp = (naam) => bewerk({ naam });
+  // ---- de pagina Apps: Compose bovenaan, het formulier eronder, alles op de pagina zelf
+  const gelukt = {};   // app -> true zodra de installatie klaar is
+  let formulier = null;
+  function bouwFormulier() {
+    const fout = el('p', 'fout');
+    const ok = el('button', 'knop', 'Installeren'); ok.type = 'button';
+    const doos = el('div', 'kaart cf-kaart');
+    composeVenster({ pagina: true, nieuw: true, titel: 'Nieuwe app', tekst: 'Installeren',
+      doe: (naam, compose) => stuurApp('installeer', { naam, compose }),
+      maak: (titel, inhoud, actie) => {
+        ok.addEventListener('click', async () => {
+          ok.disabled = true; fout.textContent = '';
+          try { await actie.doe(); formulier = null; teken(); }
+          catch (er) { if (!er.stil) fout.textContent = er.message; }
+          ok.disabled = false;
+        });
+        doos.append(el('h2', '', titel), ...inhoud, fout, el('div', 'knoppen', ok));
+        return doos;
+      } });
+    return doos;
+  }
+  function appsPagina() {
+    const ad = data || {};
+    if (!data && !laden) { laden = true; haalApps().finally(() => { laden = false; }); }
+    const sch = el('div', 'ap-bar',
+      el('span', `klein${ad.appdata_ok ? '' : ' waarschuw'}`, !data ? 'Laden…' : !ad.appdata ? 'Kies eerst een schijf voor de appdata'
+        : !ad.appdata_ok ? `De schijf van ${ad.appdata} is niet aangekoppeld`
+          : `Appdata: ${ad.appdata}${ad.appdata === ad.systeem ? ' (systeemschijf)' : ''} · ${maat(ad.vrij)} vrij`),
+      ...(data ? [knop('Schijf kiezen', 'knop licht', kiesAppdata)] : []));
+    if (!formulier) formulier = bouwFormulier();
+    const regels = [
+      ...Object.entries(bezig).map(([n, b]) => el('div', 'ap-regel', el('b', '', n), el('span', 'klein', b.regel))),
+      ...Object.entries(melding).map(([n, m]) => el('div', 'ap-regel', el('b', '', n), el('span', 'klein waarschuw', m.tekst))),
+      ...Object.keys(gelukt).filter((n) => !bezig[n] && !melding[n]).map((n) => el('div', 'ap-regel', el('b', '', n), el('span', 'klein ok', 'Geïnstalleerd en gestart'))),
+    ];
+    return [sch, ...(regels.length ? [el('div', 'kaart', ...regels)] : []), formulier];
+  }
+
+  window.appsPagina = appsPagina;
+  window.appsAPI = { haalApps };
 })();

@@ -375,3 +375,23 @@ aside .merk span{font-size:1.55rem;line-height:1.1} aside .merk small{margin-top
 /* 0.12.4: de bovenbalk staat los boven de tabel met containers */
 .hoofd main .ct-bar{padding:0 2px 12px;margin:0;border-bottom:0}
 .hoofd main .ct-bar+.ctlijst{padding-top:4px}
+
+/* 0.13.0: panelen met ronde hoeken komen terug; pagina Apps met Compose bovenaan en het formulier eronder */
+.hoofd main .kaart{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:16px 18px;margin:0 0 14px;box-shadow:0 1px 2px rgba(0,0,0,.04)}
+.hoofd main .kaart.ctlijst,.hoofd main .kaart.bestlijst{padding:0;overflow:hidden}
+.ap-bar{display:flex;align-items:center;justify-content:space-between;gap:12px;margin:0 2px 12px;flex-wrap:wrap}
+.ap-regel{display:flex;gap:12px;align-items:baseline;padding:4px 0}
+.hoofd main .cf-kaart{padding:18px 20px}
+.cf-pagina{margin-top:8px;gap:16px}
+.cf-pagina .cf-naam{max-width:420px}
+.cf-blok{display:flex;flex-direction:column;gap:8px}
+.cf-blok+.cf-blok{padding-top:16px;border-top:1px solid var(--line)}
+.cf-pagina textarea{width:100%;box-sizing:border-box;min-height:220px;resize:vertical;font:13px/1.5 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;padding:10px 12px;border:1px solid var(--line);border-radius:8px;background:var(--field);color:var(--text)}
+.cf-kaart>.knoppen{margin-top:14px}
+.cf-kaart select{font:inherit;font-size:.9rem;padding:8px 8px;border:1px solid var(--line);border-radius:6px;background:var(--btn);color:var(--text)}
+.cf-kaart input:not([type=checkbox]){padding:8px 10px}
+.cf-kaart input.ong,.cf-kaart textarea.ong{border-color:var(--warn)}
+.cf-kaart p{margin:0} .cf-kaart .fout{color:var(--bad);font-size:.9rem;min-height:0} .cf-kaart .fout:empty{display:none}
+.cf-pagina{gap:14px} .cf-blok p:empty{display:none}
+.cf-kaart h2{margin:0}
+.ap-bar .waarschuw{color:var(--warn)}
