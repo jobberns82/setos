@@ -165,7 +165,14 @@
             else namen.add(e[0].trim());
           });
         });
-        for (const v of variabelen) if (v.verplicht && !String(omgeving[v.naam] || '').length) f.push({ veld: varVelden[v.naam] || naamVeld || beeldVeld, tekst: v.uitleg || `Vul ${v.naam} in` });
+        const gemeld = new Set();
+        st.diensten.forEach((d) => [...d.env, ...d.volumes].forEach((rij) => {
+          if (!rij._var || rij[rij._idx] !== rij._orig || gemeld.has(rij._var)) return;
+          const v = variabelen.find((x) => x.naam === rij._var);
+          if (!v || !v.verplicht) return;
+          gemeld.add(rij._var);
+          f.push({ veld: (rij._veld && document.contains(rij._veld)) ? rij._veld : (d === ds ? beeldVeld : tabKnoppen[st.diensten.indexOf(d)] || beeldVeld), tekst: v.uitleg || `Vul ${v.naam} in` });
+        }));
       }
       return f;
     }
@@ -254,7 +261,7 @@
         return el('div', 'cf-rij', a, b, sel, min(ds.poorten, i));
       });
       const mappen = ds.volumes.map((v, i) => {
-        const a = inv('Map op de server', v[0], (w) => { v[0] = w; });
+        const a = koppel(inv('Map op de server', v[0], (w) => { v[0] = w; }), v, 'Map op de server');
         const b = inv('Pad in de app', v[1], (w) => { v[1] = w; });
         const kies = el('button', 'icoknop cf-kies'); kies.type = 'button'; kies.title = 'Kies een map'; kies.setAttribute('aria-label', 'Kies een map'); kies.innerHTML = MAP_ICOON;   // vaste SVG
         kies.addEventListener('click', () => kiesMap((pad) => { v[0] = pad; a.value = pad; status(); },
@@ -266,7 +273,7 @@
       });
       const env = ds.env.map((e, i) => {
         const a = inv('Naam', e[0], (w) => { e[0] = w; });
-        const b = inv('Waarde', e[1], (w) => { e[1] = w; });
+        const b = koppel(inv('Waarde', e[1], (w) => { e[1] = w; }), e, 'Waarde');
         envVelden.push(a);
         const wrap = el('div', 'cf-breed', b);
         return el('div', 'cf-rij', a, wrap, min(ds.env, i));
@@ -384,7 +391,7 @@
             if (!klopt) {   // zelden (bijvoorbeeld een rij leeggemaakt en weer gevuld): het formulier opnieuw uit de tekst
               const open = st.diensten.indexOf(ds);
               st.diensten = md.map((d) => ({ ...nieuweDienst(), ...d })); ds = st.diensten[Math.min(open, st.diensten.length - 1)];
-              vanYaml = true; tekenForm(); vanYaml = false;
+              markeer(); vanYaml = true; tekenForm(); vanYaml = false;
             }
             toonVariabelen(j.variabelen || []);
           }
@@ -393,30 +400,33 @@
       bezigToepassen = false;
       if (nogEens) { nogEens = false; toepassen(); }
     }
-    // ---- waarden voor ${VARIABELEN}: bewaard in .env van de app, niet in de compose (dus ook geen wachtwoorden in de tekst)
-    const varBlok = el('div', 'cf-sectie cf-vars');
-    let varVelden = {};
-    let varNamen = '';
-    function toonVariabelen(lijst) {
-      variabelen = lijst;
-      const namen = lijst.map((v) => v.naam).join(',');
-      if (namen === varNamen) return;   // zelfde lijst: velden laten staan (anders raak je je cursor kwijt)
-      varNamen = namen; varVelden = {};
-      if (!lijst.length) { varBlok.replaceChildren(); varBlok.hidden = true; return; }
-      varBlok.hidden = false;
-      const rijen = lijst.map((v) => {
-        const i = el('input'); i.type = /PASS|WACHTWOORD|SECRET|TOKEN|KEY/i.test(v.naam) ? 'password' : 'text';
-        i.value = omgeving[v.naam] || ''; i.autocomplete = 'off'; i.spellcheck = false; i.autocapitalize = 'none';
-        i.placeholder = v.verplicht ? (v.uitleg || 'Verplicht') : v.standaard ? `Standaard: ${v.standaard}` : 'Mag leeg blijven';
-        i.setAttribute('aria-label', v.naam);
-        i.addEventListener('input', () => { omgeving[v.naam] = i.value; status(); });
-        varVelden[v.naam] = i;
-        return el('div', 'cf-rij cf-varrij', el('span', 'cf-varnaam', v.naam), el('div', 'cf-breed', i));
+    // ---- een veld met alleen ${NAAM} is een leeg veld met de uitleg als hint; wat je typt komt op die plek in de compose,
+    // en op elke andere plek waar precies dezelfde ${NAAM} staat (eén keer invullen is overal ingevuld)
+    const PUUR = /^\$\{([A-Za-z_][A-Za-z0-9_]*)([^}]*)\}$/;
+    function toonVariabelen(lijst) { variabelen = lijst; }
+    function markeer() {
+      for (const d of st.diensten) {
+        for (const [lijst, idx] of [[d.env, 1], [d.volumes, 0]]) for (const rij of lijst) {
+          const m = PUUR.exec(String(rij[idx]));
+          if (m && m[1] !== 'APPDATA' && !rij._var) { rij._var = m[1]; rij._orig = rij[idx]; rij._idx = idx; }
+        }
+      }
+    }
+    function koppel(i, rij, standaardHint) {
+      if (!rij._var) return i;
+      rij._veld = i;
+      const v = variabelen.find((x) => x.naam === rij._var);
+      i.placeholder = (v && v.uitleg) || (v && v.standaard ? `Standaard: ${v.standaard}` : (v && !v.verplicht ? `${standaardHint} (mag leeg blijven)` : `Vul ${rij._var} in`));
+      if (rij[rij._idx] === rij._orig) i.value = '';
+      i.addEventListener('input', () => {
+        const w = i.value;
+        for (const d of st.diensten) for (const r2 of [...d.env, ...d.volumes]) {
+          if (r2._var !== rij._var) continue;
+          r2[r2._idx] = w === '' ? r2._orig : w;
+          if (r2 !== rij && r2._veld && document.contains(r2._veld)) r2._veld.value = w;
+        }
       });
-      varBlok.replaceChildren(
-        el('div', 'cf-sectiekop', el('div', 'cf-kop', el('b', '', 'Waarden voor de compose'),
-          el('span', 'klein', 'De compose vraagt om deze waarden. Ze worden bewaard in het .env-bestand van de app, niet in de compose zelf.'))),
-        ...rijen);
+      return i;
     }
     async function leesYaml() {
       if (!yaml.trim()) { yamlNota.textContent = ''; return; }
@@ -426,6 +436,7 @@
         if (yaml !== yamlVeld.value) return;
         if (!j.kan) { zetKlopt(false); yamlNota.textContent = uitleg(j.reden); return; }
         st.diensten = j.formulier.diensten.map((d) => ({ ...nieuweDienst(), ...d })); st.boven = j.formulier.boven || {}; ds = st.diensten[0];
+        markeer();
         if (sjabloon) { st.diensten[0].auto = true; sjabloon = false; }
         toonVariabelen(j.variabelen || []);
         zetKlopt(true); vanYaml = true; tekenForm(); vanYaml = false;
@@ -439,7 +450,7 @@
     const hoofd = o.pagina ? el('div', 'cf-hoofd cf-pagina',
       ...(naamVeld ? [el('label', 'cf-veld cf-naam', el('span', 'klein', 'Naam van de app'), naamVeld)] : []),
       el('div', 'cf-blok', el('b', '', 'Compose'), yamlVeld, yamlNota, el('p', 'klein', 'Gebruik ${APPDATA} voor de map van deze app op de appdata-schijf, bijvoorbeeld ${APPDATA}/config:/config.')),
-      el('div', 'cf-blok', el('b', '', 'Formulier'), varBlok, inhoud, meldingen, el('div', 'cf-controle', controleKnop), uitslag)) : el('div', 'cf-hoofd',
+      el('div', 'cf-blok', el('b', '', 'Formulier'), inhoud, meldingen, el('div', 'cf-controle', controleKnop), uitslag)) : el('div', 'cf-hoofd',
       el('div', 'cf-top',
         ...(naamVeld ? [el('label', 'cf-veld', el('span', 'klein', 'Naam van de app'), naamVeld)] : [el('p', 'klein', `App: ${o.naam}`)]),
         kop),

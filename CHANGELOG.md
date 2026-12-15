@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.25.1 (15 december 2026)
+
+- Eén formulier: het blok "Waarden voor de compose" is weg. Een veld met alleen `${NAAM}` is een leeg veld met de uitleg als hint. Wat je typt komt op die plek in de compose, en op elke andere plek met dezelfde `${NAAM}` (één keer invullen is overal ingevuld). Een lege verplichte waarde wordt gemeld bij Installeren.
+
 ## 0.25.0 (15 december 2026)
 
 - Compose en formulier, nieuwe opbouw: de tekst die je plakt is de baas. Het formulier leest de waarden zoals ze er staan (ook `${VARIABELEN}`), en een wijziging in het formulier vervangt alleen die ene waarde op zijn eigen plek. Opmerkingen, volgorde, `x-casaos`, `depends_on`, `healthcheck` en verwijzingen blijven letterlijk staan (nieuw: `app/composetekst.py`, met PyYAML).
