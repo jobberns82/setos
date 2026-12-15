@@ -1,5 +1,18 @@
 # Changelog
 
+## 0.20.1 (2026-12-15)
+Controle van Apps, Schijven en Instellingen op betrouwbaarheid. Opgelost:
+- Bestanden zoals /etc/fstab worden nu echt op de schijf gezet (fsync) voordat het oude bestand wordt vervangen, en houden hun rechten. Een stroomstoring op het verkeerde moment kan /etc/fstab zo niet meer leeg achterlaten.
+- Docker wacht bij het opstarten nu op alle schijven waar gegevens van apps op staan, niet alleen op de laatst gekozen appdata-schijf. Wissel je van schijf, dan blijven bestaande apps op de oude schijf beschermd.
+- Een app starten, herstarten, wijzigen of bijwerken wordt geweigerd als de schijf met zijn gegevens niet is aangekoppeld. Anders maakt Docker lege mappen op de systeemschijf en lijkt de app zijn gegevens kwijt.
+- Ontkoppelen en formatteren worden geweigerd zolang er gegevens van een app of een share op die schijf staan, ook als de schijf op dat moment niet is aangekoppeld.
+- Twee handelingen tegelijk op dezelfde app (bijvoorbeeld twee keer snel klikken) kunnen niet meer door elkaar lopen.
+- Bij het wijzigen van een app blijft het vorige compose-bestand bewaard als docker-compose.vorige.yml.
+- Bij het bewerken van een app gelden zijn eigen udp-poorten niet meer als bezet.
+- De controle van Docker Compose wordt niet meer bij elke aanvraag opnieuw gedaan (sneller bij veel apps).
+- Controleren en omzetten van compose (het live formulier) wacht niet meer op andere handelingen, zoals formatteren.
+- Servernaam: de nieuwe naam komt altijd op de regel 127.0.1.1 in /etc/hosts, ook als die regel er nog niet was.
+
 ## 0.20.0 (2026-12-15)
 - Terminal: een gewone inlogprompt op de server. Eerst vraagt hij om een gebruiker en dan om het wachtwoord (het standaard `login` van het systeem, dus via PAM), daarna volgt de eigen shell van die gebruiker. De sessie loopt door als je even naar een andere pagina gaat; na afmelden kun je opnieuw verbinden.
 - Instellingen: servernaam, tijdzone en je eigen wachtwoord (met controle van het huidige wachtwoord). Het wachtwoord geldt ook voor de netwerkmappen. Bij een nieuwe servernaam past setOS ook de regel 127.0.1.1 in /etc/hosts aan, zoals Debian en Ubuntu die zelf aanmaken.

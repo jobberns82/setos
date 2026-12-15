@@ -232,9 +232,22 @@ def smb_tekst(db):
     return "\n".join(t) + "\n"
 
 def schrijf(pad, tekst):
+    """Veilig schrijven: eerst een nieuw bestand volledig op schijf, dan in één keer vervangen."""
     with open(pad + ".nieuw", "w") as f:
         f.write(tekst)
+        f.flush()
+        os.fsync(f.fileno())
+    if os.path.exists(pad):
+        shutil.copymode(pad, pad + ".nieuw")
     os.replace(pad + ".nieuw", pad)
+    try:
+        fd = os.open(os.path.dirname(pad) or ".", os.O_RDONLY)
+        try:
+            os.fsync(fd)
+        finally:
+            os.close(fd)
+    except OSError:
+        pass
 
 def bewaar_shares(db):
     if not shutil.which("smbd"):
@@ -500,6 +513,13 @@ def koppel_aan(deel, fstype, mp):
             os.rmdir(mp)
         raise
 
+def in_gebruik(mp):
+    """Staan er gegevens van apps of een share op dit koppelpunt? Dan niet ontkoppelen of wissen."""
+    if mp in data_schijven():
+        raise Fout("Op deze schijf staan gegevens van je apps. Kies eerst een andere schijf bij Apps en verplaats die apps.")
+    if any((m["pad"] + "/").startswith(mp + "/") for m in lees_shares().get("mappen", {}).values()):
+        raise Fout("Op deze schijf staat een share. Stop eerst het delen bij Shares.")
+
 def wacht_udev():
     try:
         subprocess.run(["udevadm", "settle"], capture_output=True, timeout=60)
@@ -528,10 +548,7 @@ def beheer_schijven(actie, d, zelf):
     elif actie == "ontkoppel":
         if not mp or not vrij_pad(mp):
             raise Fout("Dit deel kan niet worden ontkoppeld")
-        if (appdata() or "").startswith(mp + "/"):
-            raise Fout("Op deze schijf staat de appdata van je apps. Kies eerst een andere schijf bij Apps.")
-        if any((m["pad"] + "/").startswith(mp + "/") for m in lees_shares().get("mappen", {}).values()):
-            raise Fout("Op deze schijf staat een share. Stop eerst het delen bij Shares.")
+        in_gebruik(mp)
         setos = mp in door_setos()
         if not setos and in_fstab(mp=mp):
             raise Fout("Deze schijf staat in /etc/fstab maar is niet door SetOS toegevoegd. Pas die zelf aan.")
@@ -560,8 +577,10 @@ def beheer_schijven(actie, d, zelf):
         setos = door_setos()
         for regel in fstab():
             v = fstab_velden(regel)
-            if v and v[1] not in setos and any(v[0] in bronnen(x) for x in alles(b)):
-                raise Fout(f"Deze schijf staat in /etc/fstab ({v[1]}) maar is niet door SetOS toegevoegd. Haal die regel eerst zelf weg.")
+            if v and any(v[0] in bronnen(x) for x in alles(b)):
+                if v[1] not in setos:
+                    raise Fout(f"Deze schijf staat in /etc/fstab ({v[1]}) maar is niet door SetOS toegevoegd. Haal die regel eerst zelf weg.")
+                in_gebruik(v[1])   # ook als hij nu niet is aangekoppeld
         if not controleer(zelf, str(d.get("wachtwoord", ""))):
             time.sleep(2)
             raise Fout("Het wachtwoord klopt niet")
@@ -824,7 +843,7 @@ def plak(d, zelf):
         bronnen.append(src)
     tid = secrets.token_hex(6)
     with taken_slot:
-        for k in [k for k, v in taken.items() if v["klaar"] and v["start"] < time.time() - 3600]:
+        for k in [k for k, v in list(taken.items()) if v["klaar"] and v["start"] < time.time() - 3600]:
             del taken[k]
         taken[tid] = {"klaar": not bronnen, "fout": None, "gedaan": 0, "totaal": sum(omvang(b) for b in bronnen), "huidig": "", "aantal": len(bronnen), "start": time.time()}
     if bronnen:
@@ -856,7 +875,16 @@ def appdata_ok(basis):
         return False
     return os.path.isdir(basis) if basis == APPDATA_SYSTEEM else os.path.ismount(os.path.dirname(basis))
 
+_compose = []
+
 def compose():
+    if _compose:
+        return _compose[0]
+    c = zoek_compose()
+    _compose.append(c)
+    return c
+
+def zoek_compose():
     if shutil.which("docker") and subprocess.run(["docker", "compose", "version"], capture_output=True, timeout=30).returncode == 0:
         return ["docker", "compose"]
     if shutil.which("docker-compose"):   # los programma (Debian); versie 1 kent de nodige opties niet
@@ -882,9 +910,7 @@ def zet_appdata(d):
         os.makedirs(APPDATA_SYSTEEM, exist_ok=True)
         os.makedirs(os.path.dirname(INSTELLINGEN), exist_ok=True)
         schrijf(INSTELLINGEN, json.dumps({**instellingen(), "appdata": APPDATA_SYSTEEM}))
-        if os.path.exists(DOCKER_WACHT):   # de systeemschijf is er altijd: Docker hoeft nergens op te wachten
-            os.remove(DOCKER_WACHT)
-            subprocess.run(["systemctl", "daemon-reload"], capture_output=True, timeout=60)
+        werk_docker_wacht()   # bestaande apps op een andere schijf blijven daarop wachten
         return
     schijven = {w["abs"] for w in wortels().values() if w["soort"] == "schijf"}
     if mp not in schijven or not os.path.ismount(mp):
@@ -895,10 +921,38 @@ def zet_appdata(d):
     os.makedirs(basis, exist_ok=True)
     os.makedirs(os.path.dirname(INSTELLINGEN), exist_ok=True)
     schrijf(INSTELLINGEN, json.dumps({**instellingen(), "appdata": basis}))
-    # standaard systemd: Docker (en dus elke app) start pas als deze schijf er is
-    os.makedirs(os.path.dirname(DOCKER_WACHT), exist_ok=True)
-    schrijf(DOCKER_WACHT, f"# Beheerd door SetOS\n[Unit]\nRequiresMountsFor={mp}\n")
-    subprocess.run(["systemctl", "daemon-reload"], capture_output=True, timeout=60)
+    werk_docker_wacht()
+
+def data_schijf(pad):
+    """Het koppelpunt van de schijf waar dit appdata-pad op staat (<schijf>/AppData/<app>), of None op de systeemschijf."""
+    if not pad or pad == APPDATA_SYSTEEM or pad.startswith(APPDATA_SYSTEEM + "/"):
+        return None
+    m = re.fullmatch(r"(/(?:mnt|media)/[^/]+(?:/[^/]+)?)/AppData(?:/.*)?", pad)   # zoals zet_appdata het maakt: <koppelpunt>/AppData
+    return m.group(1) if m else None
+
+def app_data_ok(naam):
+    """Staat de schijf met de gegevens van deze app er? Anders zou Docker lege mappen op de systeemschijf maken."""
+    mp = data_schijf(lees_env(naam).get("APPDATA", "").strip())
+    return mp is None or os.path.ismount(mp)
+
+def data_schijven():
+    """Alle schijven waar gegevens van apps op staan, plus de gekozen appdata-schijf."""
+    uit = {data_schijf(lees_env(n).get("APPDATA", "").strip()) for n in appnamen()} | {data_schijf(appdata())}
+    return sorted(m for m in uit if m)
+
+def werk_docker_wacht():
+    """Standaard systemd: Docker (en dus elke app) start pas als alle schijven met appdata zijn aangekoppeld."""
+    mps = [m for m in data_schijven() if not re.search(r"\s", m)]
+    if not mps:
+        if os.path.exists(DOCKER_WACHT):
+            os.remove(DOCKER_WACHT)
+            subprocess.run(["systemctl", "daemon-reload"], capture_output=True, timeout=60)
+        return
+    tekst = "# Beheerd door SetOS\n[Unit]\n" + "".join(f"RequiresMountsFor={m}\n" for m in mps)
+    if lees(DOCKER_WACHT) != tekst:
+        os.makedirs(os.path.dirname(DOCKER_WACHT), exist_ok=True)
+        schrijf(DOCKER_WACHT, tekst)
+        subprocess.run(["systemctl", "daemon-reload"], capture_output=True, timeout=60)
 
 def app_containers(naam):
     r = dc(naam, "ps", "--all", "--format", "json", tijd=30)
@@ -985,7 +1039,7 @@ def appslijst():
             cs = []
         draait = sum(c.get("State") == "running" for c in cs)
         poorten = sorted({p["PublishedPort"] for c in cs for p in (c.get("Publishers") or []) if p.get("PublishedPort") and p.get("Protocol", "tcp") == "tcp"})
-        bezig = next((t for t in taken.values() if t.get("app") == naam and not t["klaar"]), None)
+        bezig = next((t for t in list(taken.values()) if t.get("app") == naam and not t["klaar"]), None)
         uit.append({"naam": naam, "containers": len(cs), "draait": draait, "poorten": poorten,
                     "status": "bezig" if bezig else "actief" if cs and draait == len(cs) else "deels" if draait else "gestopt",
                     "data": os.path.join(lees_env(naam).get("APPDATA", "")), "update": appupdates.update_nodig(naam),
@@ -1000,10 +1054,12 @@ def lees_env(naam):
 
 def app_taak(naam, stappen, zelf):
     """Docker-commando's op de achtergrond (downloaden kan lang duren); de uitvoer is te volgen."""
-    if any(t.get("app") == naam and not t["klaar"] for t in taken.values()):
-        raise Fout("Met deze app is al iets bezig")
+    if any(a[0] in ("up", "start", "restart") for a in stappen) and not app_data_ok(naam):
+        raise Fout("De schijf met de gegevens van deze app is niet aangekoppeld. Koppel die eerst aan bij Schijven.")
     tid = secrets.token_hex(6)
     with taken_slot:
+        if any(t.get("app") == naam and not t["klaar"] for t in list(taken.values())):
+            raise Fout("Met deze app is al iets bezig")
         taken[tid] = {"klaar": False, "fout": None, "gedaan": 0, "totaal": len(stappen), "huidig": "", "aantal": 1,
                       "start": time.time(), "app": naam, "log": []}
     def werk():
@@ -1043,7 +1099,10 @@ def controleer_compose(map_, tekst):
         r = subprocess.run(compose() + ["-f", proef, "config", "-q"], cwd=map_, capture_output=True, text=True, timeout=60)
         if r.returncode:
             raise Fout(compose_fout(r))
-        os.replace(proef, os.path.join(map_, "docker-compose.yml"))
+        doel = os.path.join(map_, "docker-compose.yml")
+        if os.path.exists(doel):
+            shutil.copy2(doel, os.path.join(map_, "docker-compose.vorige.yml"))   # de vorige versie blijft bewaard
+        os.replace(proef, doel)
     finally:
         if os.path.exists(proef):
             os.remove(proef)
@@ -1095,7 +1154,10 @@ def valideer_compose(d):
         fouten.append("Er staat geen service in het bestand")
     eigen = set()
     if APP_NAAM.fullmatch(naam) and d.get("nieuw") is not True:
-        eigen = {p for a in appslijst() if a["naam"] == naam for p in a["poorten"]}
+        try:
+            eigen = {(p["PublishedPort"], p.get("Protocol", "tcp")) for c in app_containers(naam) for p in (c.get("Publishers") or []) if p.get("PublishedPort")}
+        except (Fout, OSError, subprocess.SubprocessError, ValueError):
+            eigen = set()
     gezien = set()
     for dienst, s in diensten.items():
         for p in s.get("ports") or []:
@@ -1110,7 +1172,7 @@ def valideer_compose(d):
                 fouten.append(f"Poort {poort} staat twee keer in het bestand")
                 continue
             gezien.add((poort, proto))
-            if not (poort in eigen and proto == "tcp") and poort_bezet(poort, proto):
+            if (poort, proto) not in eigen and poort_bezet(poort, proto):
                 fouten.append(f"Poort {poort} is al in gebruik op deze server")
         for v in s.get("volumes") or []:
             bron = str(v.get("source", ""))
@@ -1194,6 +1256,7 @@ def beheer_apps(actie, d, zelf):
             os.makedirs(data, exist_ok=True)
             schrijf(os.path.join(m, ".env"), f"APPDATA={data}\n")
             controleer_compose(m, str(d.get("compose", "")))
+            werk_docker_wacht()
         except Exception:
             shutil.rmtree(m, ignore_errors=True)
             raise
@@ -1507,9 +1570,19 @@ def beheer_instellingen(actie, d, zelf):
             raise Fout("Gebruik kleine letters, cijfers en - (maximaal 63 tekens), niet beginnen of eindigen met -")
         oud = socket.gethostname()
         voer("hostnamectl", "set-hostname", nieuw)
-        try:   # Debian en Ubuntu zetten de eigen naam ook in /etc/hosts; zonder dit klaagt sudo dat de naam niet bestaat
+        try:   # Debian en Ubuntu zetten de eigen naam op de regel 127.0.1.1 in /etc/hosts; zonder dit klaagt sudo dat de naam niet bestaat
             regels = lees("/etc/hosts").splitlines()
-            uit = [("\t".join(["127.0.1.1" if i == 0 else (nieuw if w == oud else w) for i, w in enumerate(r.split())]) if r.startswith("127.0.1.1") else r) for r in regels]
+            uit, gezet = [], False
+            for r in regels:
+                w = r.split("#", 1)[0].split()
+                if w and w[0] == "127.0.1.1":
+                    namen = [nieuw if x == oud else x for x in w[1:]]
+                    if nieuw not in namen:
+                        namen.insert(0, nieuw)
+                    r, gezet = "127.0.1.1\t" + " ".join(namen), True
+                uit.append(r)
+            if not gezet:
+                uit.append(f"127.0.1.1\t{nieuw}")
             if uit != regels:
                 schrijf("/etc/hosts", "\n".join(uit) + "\n")
         except OSError:
@@ -1797,8 +1870,12 @@ class Aanvraag(BaseHTTPRequestHandler):
                 d = json.loads(self.rfile.read(lengte))
                 if not isinstance(d, dict):
                     raise ValueError
-                with beheer_slot:
-                    tid = beheer_apps(self.path.rsplit("/", 1)[1], d, zelf)
+                actie = self.path.rsplit("/", 1)[1]
+                if actie in ("valideer", "lees"):   # verandert niets: hoeft niet te wachten op bijvoorbeeld formatteren
+                    tid = beheer_apps(actie, d, zelf)
+                else:
+                    with beheer_slot:
+                        tid = beheer_apps(actie, d, zelf)
                 return self.antwoord(200, tid if isinstance(tid, dict) else {"taak": tid})
             except ValueError:
                 return self.antwoord(400, {"fout": "Ongeldige aanvraag"})
