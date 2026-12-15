@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.23.1 (15 december 2026)
+
+- Schijven: echte icoontjes voor harddisk (rechtop) en ssd, in de lijst en op de detailpagina.
+- Taakbeheer: dunnere scrollbalk bij Processen, in de rand van de kaart, zodat de kolommen gelijk uitlijnen met Apps. De kolomkop blijft bovenaan staan.
+
 ## 0.23.0 (15 december 2026)
 
 - Taakbeheer: bij de apps staat nu ook het netwerkverbruik (↓ en ↑) en je kunt sorteren op app, CPU, geheugen of netwerk.

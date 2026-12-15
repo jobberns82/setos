@@ -186,6 +186,11 @@ async function haalShares() {
 // ---- Schijven ----
 let schijfdata;
 const open = new Set();   // welke schijven openstaan, blijft bewaard bij vernieuwen
+// Echte schijf-icoontjes: harddisk (draaiende platter) en ssd (chip met pinnen)
+const SCHIJF_SVG = {
+  hdd: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="2" width="14" height="20" rx="2.5"/><circle cx="12" cy="9.5" r="4"/><circle cx="12" cy="9.5" r="0.8" fill="currentColor"/><path d="M12 9.5l2.5-2.2"/><circle cx="8.5" cy="18" r="0.7" fill="currentColor"/><path d="M12 18h3.5"/></svg>',
+  ssd: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="14" rx="2.5"/><rect x="7" y="9" width="5" height="6" rx="1"/><path d="M15 9.5h3M15 12h3M15 14.5h2"/><path d="M6 19v1.5M9 19v1.5M12 19v1.5"/></svg>' };
+const schijfMedium = (d) => { const a = el('div', 'avatar schijf-ico'); a.innerHTML = SCHIJF_SVG[d.medium] || SCHIJF_SVG.hdd; return a; };
 const schijfIcoon = () => { const a = el('div', 'avatar'); a.append($('a[href="#schijven"] svg').cloneNode(true)); return a; };
 const deelNaam = (x) => x.label || x.naam;
 const vrijeNaam = (x) => (x.label || x.naam).replace(/[^A-Za-z0-9_-]/g, '').slice(0, 16);
@@ -264,7 +269,7 @@ function schijfPagina(d) {
   });
   schijvenBalk = schijvenBalk || el('div', 'ap-bar', knop('← Schijven', 'knop licht', naarSchijven));
   return [schijvenBalk,
-    el('div', 'kaart ds-kop', schijfIcoon(), el('div', 'wie', el('b', '', d.model || 'Schijf'), el('span', 'klein', [d.fabrikant, maat(d.grootte)].filter(Boolean).join(' · '))),
+    el('div', 'kaart ds-kop', schijfMedium(d), el('div', 'wie', el('b', '', d.model || 'Schijf'), el('span', 'klein', [d.fabrikant, maat(d.grootte)].filter(Boolean).join(' · '))),
       el('span', d.soort === 'Data' ? 'rol' : 'rol beheerder', d.soort)),
     el('div', 'kaart', el('h2', '', 'Gegevens'), el('div', 'ds-lijst',
       rij('Fabrikant', d.fabrikant), rij('Model', d.model), rij('Capaciteit', maat(d.grootte)), rij('Serienummer', d.serie),
@@ -281,7 +286,7 @@ function schijvenPagina() {
   gekozenSchijf = null;
   const velden = schijfdata.schijven.map((d) => {
     const open = () => { gekozenSchijf = d.naam; teken(); window.scrollTo(0, 0); };
-    const v = el('button', 'sv', schijfIcoon(),
+    const v = el('button', 'sv', schijfMedium(d),
       el('div', 'wie', el('b', '', d.model || 'Schijf'), el('span', 'klein', [d.fabrikant, d.pad].filter(Boolean).join(' · '))),
       el('span', 'sv-groot', maat(d.grootte)), el('span', 'pijl', '›'));
     v.type = 'button'; v.addEventListener('click', open); v.setAttribute('aria-label', `Details van ${d.model || d.pad}`);

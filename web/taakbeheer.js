@@ -119,10 +119,10 @@
       b.type = 'button'; b.addEventListener('click', () => { sorteer = { sleutel: s, om: s === k ? -sorteer.om : (s === 'naam' || s === 'gebruiker' ? 1 : -1) }; werkProcessen(); });
       return b;
     }));
-    const doos = el('div', 'tb-scroll', ...rijen.map((p) => el('div', 'tb-rij tb-proc', el('span', 'tb-naam', p.naam), el('span', 'klein tb-gebr', p.gebruiker), el('span', 'klein tb-getal', String(p.pid)),
+    const doos = el('div', 'tb-scroll', th, ...rijen.map((p) => el('div', 'tb-rij tb-proc', el('span', 'tb-naam', p.naam), el('span', 'klein tb-gebr', p.gebruiker), el('span', 'klein tb-getal', String(p.pid)),
       el('span', 'tb-getal', pct(p.cpu)), el('span', 'tb-getal', maat(p.geheugen)))));
     const oud = procKaart.querySelector('.tb-scroll'); const pos = oud ? oud.scrollTop : 0;
-    procKaart.replaceChildren(kop, th, doos);
+    procKaart.replaceChildren(kop, doos);
     doos.scrollTop = pos;
   }
 

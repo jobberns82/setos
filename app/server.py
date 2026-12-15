@@ -380,7 +380,7 @@ ZONDER_RECHTEN = {"exfat", "vfat", "ntfs"}   # Windows- en Mac-schijven
 SAMENGESTELD = {"LVM2_member", "linux_raid_member", "crypto_LUKS", "zfs_member", "bcache"}
 FSTAB = "/etc/fstab"
 MERK = "# SetOS"
-VELDEN = "NAME,PATH,TYPE,SIZE,VENDOR,MODEL,SERIAL,WWN,TRAN,RM,RO,FSTYPE,LABEL,UUID,MOUNTPOINTS,FSUSED,FSSIZE,PTUUID,PARTUUID"
+VELDEN = "NAME,PATH,TYPE,SIZE,VENDOR,MODEL,SERIAL,WWN,TRAN,RM,RO,ROTA,FSTYPE,LABEL,UUID,MOUNTPOINTS,FSUSED,FSSIZE,PTUUID,PARTUUID"
 
 def is_schijf(b):
     return b["type"] == "disk" and not b["name"].startswith(("zram", "ram"))
@@ -482,6 +482,7 @@ def schijvenoverzicht():
         uit.append({"naam": d["name"], "pad": d["path"], "grootte": d["size"], "model": (d.get("model") or "").strip(),
                     "fabrikant": "" if (d.get("vendor") or "").strip().upper() in ("", "ATA") else d["vendor"].strip(), "serie": (d.get("serial") or "").strip(),
                     "verbinding": (d.get("tran") or "").upper(), "verwisselbaar": bool(d.get("rm")),
+                    "medium": "hdd" if str(d.get("rota")).lower() in ("1", "true") else "ssd",
                     "id": vingerafdruk(d), "slot": reden or ("Ontkoppel eerst om te formatteren." if mt else ""),
                     "soort": "Systeem" if reden.startswith("Systeem") else "Geblokkeerd" if reden else "Data", "systeem": bool(reden), "delen": lijst})
     return sorted(uit, key=lambda x: (not x["systeem"], x["naam"]))
