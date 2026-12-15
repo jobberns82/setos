@@ -408,3 +408,10 @@ aside .merk span{font-size:1.55rem;line-height:1.1} aside .merk small{margin-top
 .ap-stip{width:8px;height:8px;border-radius:50%;flex:none;background:var(--muted)}
 .ap-stip.actief{background:#2e9d5b} .ap-stip.deels{background:var(--warn)} .ap-stip.bezig{background:var(--accent)}
 .ap-tegel .waarschuw{color:var(--warn)}
+
+/* 0.14.0: melding bij een nieuwe versie van setOS */
+.updmelding{display:flex;align-items:center;justify-content:space-between;gap:12px;margin:16px 24px 0;padding:8px 8px 8px 14px;background:var(--chip);color:var(--accent);border-radius:10px;font-size:.92rem;font-weight:600}
+.updmelding[hidden]{display:none}
+.updmelding .knop{padding:6px 14px}
+dialog .upd-notities{max-height:46vh;overflow:auto;margin:0;padding:12px 14px;border:1px solid var(--line);border-radius:8px;color:var(--text)}
+.ctlijst>.ct-bar{padding:12px 14px}

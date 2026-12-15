@@ -1272,9 +1272,9 @@ BESTANDEN = {"/": ("index.html", "text/html"), "/login": ("login.html", "text/ht
              "/stijl.css": ("stijl.css", "text/css"), "/app.js": ("app.js", "text/javascript"),
              "/thema.js": ("thema.js", "text/javascript"), "/login.js": ("login.js", "text/javascript"),
              "/icon.svg": ("icon.svg", "image/svg+xml"), "/bestanden.js": ("bestanden.js", "text/javascript"), "/apps.js": ("apps.js", "text/javascript"), "/compose.js": ("compose.js", "text/javascript"),
-             "/containers.js": ("containers.js", "text/javascript"), "/xterm.js": ("xterm.js", "text/javascript"), "/xterm.css": ("xterm.css", "text/css"), "/updates.js": ("updates.js", "text/javascript")}
+             "/xterm.js": ("xterm.js", "text/javascript"), "/xterm.css": ("xterm.css", "text/css"), "/updates.js": ("updates.js", "text/javascript")}
 
-# SetOS zelf bijwerken: nieuwste release op GitHub (een .deb met controlesom), na je wachtwoord
+# SetOS zelf bijwerken (of terugzetten naar de vorige versie): releases op GitHub (een .deb met controlesom)
 UPDATE_BRON = os.environ.get("SETOS_UPDATE_BRON", "https://api.github.com/repos/jobberns82/setos")
 UPDATE_DOWNLOAD = "https://github.com/jobberns82/setos/releases/download/"
 UPDATE_MAP = "/var/lib/setos/update"
@@ -1283,22 +1283,39 @@ upd = {"om": 0, "info": None}
 def versie_getal(v):
     return tuple(int(x) for x in re.findall(r"\d+", v)[:3])
 
+def update_haal_json(pad):
+    aanvraag = urllib.request.Request(UPDATE_BRON + pad, headers={"Accept": "application/vnd.github+json", "User-Agent": "setos"})
+    try:
+        with urllib.request.urlopen(aanvraag, timeout=15) as r:
+            return json.load(r)
+    except (OSError, ValueError):
+        raise Fout("GitHub is niet bereikbaar")
+
+def update_info(d):
+    nieuw = str(d.get("tag_name", "")).lstrip("v")
+    if not re.fullmatch(r"\d+\.\d+\.\d+", nieuw):
+        raise Fout("Die release heeft geen geldig versienummer")
+    naam = f"setos_{nieuw}_all.deb"
+    bestanden = {a.get("name"): a.get("browser_download_url") for a in d.get("assets", []) if isinstance(a, dict)}
+    return {"nieuwste": nieuw, "notities": str(d.get("body") or "")[:4000], "deb": bestanden.get(naam), "som": bestanden.get(naam + ".sha256")}
+
 def update_zoek(vers=False):
     if not vers and upd["info"] and time.time() - upd["om"] < 600:
         return upd["info"]
-    aanvraag = urllib.request.Request(UPDATE_BRON + "/releases/latest", headers={"Accept": "application/vnd.github+json", "User-Agent": "setos"})
-    try:
-        with urllib.request.urlopen(aanvraag, timeout=15) as r:
-            d = json.load(r)
-    except (OSError, ValueError):
-        raise Fout("GitHub is niet bereikbaar")
-    nieuw = str(d.get("tag_name", "")).lstrip("v")
-    if not re.fullmatch(r"\d+\.\d+\.\d+", nieuw):
-        raise Fout("De nieuwste release heeft geen geldig versienummer")
-    naam = f"setos_{nieuw}_all.deb"
-    bestanden = {a.get("name"): a.get("browser_download_url") for a in d.get("assets", []) if isinstance(a, dict)}
-    upd.update(om=time.time(), info={"nieuwste": nieuw, "notities": str(d.get("body") or "")[:4000], "deb": bestanden.get(naam), "som": bestanden.get(naam + ".sha256")})
+    upd.update(om=time.time(), info=update_info(update_haal_json("/releases/latest")))
     return upd["info"]
+
+def update_vorige(huidig):
+    """De nieuwste release die ouder is dan de geïnstalleerde versie (voor terugzetten); None als die er niet is."""
+    if time.time() - upd.get("lijst_om", 0) > 600:
+        try:
+            lijst = update_haal_json("/releases?per_page=30")
+            upd.update(lijst_om=time.time(), lijst=[str(r.get("tag_name", "")).lstrip("v") for r in lijst
+                                                    if isinstance(r, dict) and not r.get("draft") and not r.get("prerelease")])
+        except Fout:
+            return None
+    ouder = [v for v in upd.get("lijst", []) if re.fullmatch(r"\d+\.\d+\.\d+", v) and versie_getal(v) < versie_getal(huidig)]
+    return max(ouder, key=versie_getal) if ouder else None
 
 def update_status(vers=False):
     huidig = versie()
@@ -1306,7 +1323,8 @@ def update_status(vers=False):
         i = update_zoek(vers)
     except Fout as f:
         return {"huidig": huidig, "fout": str(f)}
-    return {"huidig": huidig, "nieuwste": i["nieuwste"], "beschikbaar": versie_getal(i["nieuwste"]) > versie_getal(huidig), "notities": i["notities"]}
+    return {"huidig": huidig, "nieuwste": i["nieuwste"], "beschikbaar": versie_getal(i["nieuwste"]) > versie_getal(huidig), "notities": i["notities"],
+            "vorige": update_vorige(huidig)}
 
 def update_haal(url, doel, maximum):
     aanvraag = urllib.request.Request(url, headers={"User-Agent": "setos"})
@@ -1322,13 +1340,22 @@ def update_haal(url, doel, maximum):
             f.write(stuk)
 
 def update_installeer(zelf, d):
-    if not controleer(zelf, str(d.get("wachtwoord", ""))):
-        time.sleep(1)
-        raise Fout("Het wachtwoord klopt niet")
-    i = update_zoek(True)
-    nieuw = i["nieuwste"]
-    if versie_getal(nieuw) <= versie_getal(versie()):
-        raise Fout("SetOS is al bijgewerkt")
+    # Zonder wachtwoord: je bent ingelogd en de aanvraag komt van deze pagina; het pakket komt van de officiële plek en de controlesom wordt gecontroleerd.
+    # "versie" in de aanvraag = terugzetten naar die oudere release; anders de nieuwste.
+    huidig = versie()
+    terug = str(d.get("versie", ""))
+    if terug:
+        if not re.fullmatch(r"\d+\.\d+\.\d+", terug):
+            raise Fout("Ongeldige versie")
+        i = update_info(update_haal_json(f"/releases/tags/v{terug}"))
+        nieuw = i["nieuwste"]
+        if nieuw != terug or versie_getal(nieuw) >= versie_getal(huidig):
+            raise Fout("Terugzetten kan alleen naar een oudere versie")
+    else:
+        i = update_zoek(True)
+        nieuw = i["nieuwste"]
+        if versie_getal(nieuw) <= versie_getal(huidig):
+            raise Fout("SetOS is al bijgewerkt")
     if not i["deb"] or not i["som"]:
         raise Fout("Die release heeft geen pakket of controlesom")
     if UPDATE_BRON.startswith("https://api.github.com/") and not (i["deb"].startswith(UPDATE_DOWNLOAD) and i["som"].startswith(UPDATE_DOWNLOAD)):
@@ -1354,7 +1381,7 @@ def update_installeer(zelf, d):
         raise Fout("systemd-run ontbreekt")
     # los van deze dienst, want dpkg herstart SetOS
     subprocess.run(["systemd-run", "--unit", "setos-update", "--collect", "--no-block", "dpkg", "-i", deb], check=True, capture_output=True, timeout=30)
-    print("SetOS bijwerken naar", nieuw, "door", zelf, flush=True)
+    print("SetOS", "terugzetten" if terug else "bijwerken", "naar", nieuw, "door", zelf, flush=True)
     return {"nieuw": nieuw}
 
 

@@ -19,12 +19,13 @@
       if (r.status === 401) return location.replace('/login');
       data = await r.json();
     } catch { data = { fout: 'Geen verbinding met de server' }; }
+    toonMelding();
     if (location.hash === '#updates' && !document.querySelector('dialog')) window.teken();
   }
   async function controleer() {
     fout = null;
     try { data = await post('controleer', {}); } catch (e) { fout = e.message; }
-    window.teken();
+    toonMelding(); window.teken();
   }
   // Na het installeren herstart setOS; wacht tot de nieuwe versie antwoordt en laad de pagina opnieuw.
   function wachtOpNieuw(nieuw) {
@@ -37,11 +38,29 @@
     };
     setTimeout(loop, 3000);
   }
+  const installeer = (g) => post('installeer', g).then((d) => { bezig = { nieuw: d.nieuw }; toonMelding(); wachtOpNieuw(d.nieuw); });
+  // Eén klik op de melding of op Bekijken: de releasenotes en een definitieve knop, zonder wachtwoord
   function bijwerken() {
-    venster(`setOS ${data.nieuwste} installeren`, [
+    venster(`setOS ${data.nieuwste} is beschikbaar`, [
+      el('pre', 'upd-notities', data.notities || 'Geen releasenotes.'),
       el('p', 'klein', 'setOS haalt het pakket op, controleert de controlesom en installeert het. Daarna herstart setOS even. Je bestanden, shares, apps en instellingen blijven staan.'),
-      veld('wachtwoord', 'password', 'Je wachtwoord'),
-    ], { tekst: 'Bijwerken', doe: async (g) => { const d = await post('installeer', { wachtwoord: g.wachtwoord }); bezig = { nieuw: d.nieuw }; wachtOpNieuw(d.nieuw); } });
+    ], { tekst: `Bijwerken naar ${data.nieuwste}`, doe: () => installeer({}) });
+  }
+  function terugzetten() {
+    venster(`Terug naar setOS ${data.vorige}`, [
+      el('p', 'klein', `setOS ${data.huidig} wordt vervangen door de vorige versie ${data.vorige}. Daarna herstart setOS even. Je bestanden, shares, apps en instellingen blijven staan.`),
+    ], { tekst: `Terugzetten naar ${data.vorige}`, doe: () => installeer({ versie: data.vorige }) }, true);
+  }
+
+  // De melding bovenaan elke pagina zodra er een nieuwe versie is
+  function toonMelding() {
+    const m = document.getElementById('updmelding');
+    if (!m) return;
+    if (bezig) { m.hidden = false; m.replaceChildren(el('span', '', `setOS ${bezig.nieuw} wordt geïnstalleerd en herstart. Deze pagina laadt zelf opnieuw.`)); return; }
+    m.hidden = !(data && data.beschikbaar) || location.hash === '#updates';   // op de pagina Updates staat het al
+    if (m.hidden) return;
+    const b = el('button', 'knop', 'Bekijken'); b.type = 'button'; b.addEventListener('click', bijwerken);
+    m.replaceChildren(el('span', '', `setOS ${data.nieuwste} is beschikbaar`), b);
   }
 
   function updatesPagina() {
@@ -54,13 +73,20 @@
     const inhoud = [];
     if (bezig) inhoud.push(el('div', 'upd-regel', `setOS ${bezig.nieuw} wordt geïnstalleerd en herstart. Deze pagina laadt zelf opnieuw.`));
     else if (fout || data.fout) inhoud.push(el('div', 'upd-regel waarschuw', fout || data.fout));
-    else if (data.beschikbaar) {
-      const b = el('button', 'knop', `Bijwerken naar ${data.nieuwste}`); b.type = 'button'; b.addEventListener('click', bijwerken);
-      inhoud.push(el('div', 'upd-regel', el('span', '', `Er is een nieuwe versie: ${data.nieuwste}`), b));
-      if (data.notities) inhoud.push(el('pre', 'upd-notities', data.notities));
-    } else inhoud.push(el('div', 'upd-regel', `setOS is actueel (${data.huidig}).`));
+    else {
+      if (data.beschikbaar) {
+        const b = el('button', 'knop', 'Bekijken'); b.type = 'button'; b.addEventListener('click', bijwerken);
+        inhoud.push(el('div', 'upd-regel', el('span', '', `Er is een nieuwe versie: ${data.nieuwste}`), b));
+      } else inhoud.push(el('div', 'upd-regel', `setOS is actueel (${data.huidig}).`));
+      if (data.vorige) {
+        const t = el('button', 'knop licht', 'Terugzetten'); t.type = 'button'; t.addEventListener('click', terugzetten);
+        inhoud.push(el('div', 'upd-regel', el('span', 'klein', `Vorige versie: ${data.vorige}`), t));
+      }
+    }
     return [el('div', 'kaart ctlijst', kop, ...inhoud)];
   }
+  addEventListener('hashchange', toonMelding);
+  haalUpdates(); setInterval(haalUpdates, 30 * 60 * 1000);
   window.updatesPagina = updatesPagina;
   window.haalUpdates = haalUpdates;
 })();

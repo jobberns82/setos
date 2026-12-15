@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.14.0 (2026-12-15)
+- Bijwerken zonder wachtwoord: bij een nieuwe versie van setOS verschijnt een melding bovenaan elke pagina. Na Bekijken zie je de releasenotes en een knop om bij te werken. Op de pagina Updates staan geen releasenotes meer.
+- Terugzetten: op de pagina Updates staat de vorige versie met een knop Terugzetten. Het pakket komt van de officiële release en de controlesom wordt gecontroleerd, net als bij bijwerken. Bestanden, shares, apps en instellingen blijven staan.
+
 ## 0.13.1 (2026-12-15)
 - Apps: het overzicht toont de apps als vierkante tegels (naam, status, poort). Nieuwe app opent een eigen scherm met Compose en formulier; na Installeren ben je terug in het overzicht.
 
