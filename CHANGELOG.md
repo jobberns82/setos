@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.20.4 (2026-12-15)
+- Bestanden: de startpagina is ruimer (meer ruimte onder de knoppenbalk, hogere regels) en de soort staat weer naast de naam.
+
 ## 0.20.3 (2026-12-15)
 - Zijbalk: een blauw bolletje bij Updates zodra er iets bij te werken is (setOS, een app of het systeem), in plaats van een getal.
 - Bestanden en Schijven: de naam is minder zwaar en de regel eronder staat er dicht onder, rustiger om te lezen.

@@ -498,3 +498,9 @@ dialog .upd-notities{max-height:46vh;overflow:auto;margin:0;padding:12px 14px;bo
 .wrij .wie b,.sv .wie b{font-size:14px;font-weight:600}
 .wrij .wie .klein,.sv .wie .klein{font-size:12.5px;color:var(--muted)}
 .sv-groot{font-size:14px;font-weight:500}
+
+/* 0.20.4: Bestanden-startpagina ruimer, soort naast de naam */
+.wrij .wie{flex-direction:row;align-items:baseline;gap:10px}
+.wrij{min-height:46px;padding:6px 8px}
+.fmkaart .gereedschap{margin-bottom:10px}
+.fmkaart{padding-top:14px}
