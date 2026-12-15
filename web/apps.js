@@ -129,7 +129,7 @@
     const bestand = el('input'); bestand.type = 'file'; bestand.accept = 'image/png,image/jpeg,image/gif,image/webp,image/svg+xml'; bestand.hidden = true;
     bestand.addEventListener('change', () => {
       const f = bestand.files[0]; if (!f) return;
-      if (f.size > 400 * 1024) { fout.textContent = 'Het logo is te groot (maximaal 400 kB)'; bestand.value = ''; return; }
+      if (f.size > 3 * 1024 * 1024) { fout.textContent = 'Het logo is te groot (maximaal 3 MB)'; bestand.value = ''; return; }
       const lezer = new FileReader(); fout.textContent = '';
       lezer.onload = () => { logoNieuw = lezer.result; logoWeg = false; toon(); };
       lezer.readAsDataURL(f);
@@ -141,7 +141,7 @@
         el('label', 'cf-veld', el('span', 'klein', 'Naam in het overzicht'), titel),
         el('label', 'cf-veld', el('span', 'klein', 'Adres om de app te openen'), url),
         el('div', 'cf-veld', el('span', 'klein', 'Logo'), el('div', 'ap-logorij', kijk, knop('Logo kiezen…', 'knop licht', () => bestand.click()), weg, bestand))),
-      el('p', 'klein', 'Laat het adres leeg om de app te openen op de eerste poort. Een logo mag PNG, JPG, GIF, WebP of SVG zijn, tot 400 kB.'));
+      el('p', 'klein', 'Laat het adres leeg om de app te openen op de eerste poort. Een logo mag PNG, JPG, GIF, WebP of SVG zijn, tot 3 MB.'));
     composeVenster({ pagina: true, nieuw: false, naam: a.naam, compose: origineel, titel: `${a.titel || a.naam} bewerken`, tekst: 'Opslaan',
       doe: async (naam, compose) => {
         await stuurApp('meta', { naam: a.naam, titel: titel.value, url: url.value.trim(), ...(logoNieuw ? { logo: logoNieuw } : {}), ...(logoWeg ? { logo_weg: true } : {}) });
@@ -160,13 +160,16 @@
     return doos;
   }
 
+  let terug = null, laadkaart = null;   // blijven dezelfde elementen, zodat de pagina bij verversen niet opnieuw wordt opgebouwd
+  const terugBalk = () => terug || (terug = el('div', 'ap-bar', knop('← Apps', 'knop licht', naarLijst)));
+  const laadKaart = () => laadkaart || (laadkaart = el('div', 'kaart', el('div', 'klein', 'Laden…')));
   function appsPagina() {
     const ad = data || {};
     if (!data && !laden) { laden = true; haalApps().finally(() => { laden = false; }); }
-    if (scherm === 'bewerk') return [el('div', 'ap-bar', knop('← Apps', 'knop licht', naarLijst)), formulier || el('div', 'kaart', el('div', 'klein', 'Laden…'))];
+    if (scherm === 'bewerk') return [terugBalk(), formulier || laadKaart()];
     if (scherm === 'nieuw') {
       if (!formulier) formulier = bouwFormulier();
-      return [el('div', 'ap-bar', knop('← Apps', 'knop licht', naarLijst)), formulier];
+      return [terugBalk(), formulier];
     }
     const nieuw = knop('+ Nieuwe app', 'knop', () => { scherm = 'nieuw'; teken(); });
     nieuw.disabled = !ad.appdata_ok;

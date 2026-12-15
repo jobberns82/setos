@@ -366,7 +366,7 @@ DATA_FS = {"ext4": "ext4", "xfs": "xfs", "btrfs": "btrfs", "exfat": "exfat", "vf
 SAMENGESTELD = {"LVM2_member", "linux_raid_member", "crypto_LUKS", "zfs_member", "bcache"}
 FSTAB = "/etc/fstab"
 MERK = "# SetOS"
-VELDEN = "NAME,PATH,TYPE,SIZE,MODEL,SERIAL,WWN,TRAN,RM,RO,FSTYPE,LABEL,UUID,MOUNTPOINTS,FSUSED,FSSIZE,PTUUID,PARTUUID"
+VELDEN = "NAME,PATH,TYPE,SIZE,VENDOR,MODEL,SERIAL,WWN,TRAN,RM,RO,FSTYPE,LABEL,UUID,MOUNTPOINTS,FSUSED,FSSIZE,PTUUID,PARTUUID"
 
 def is_schijf(b):
     return b["type"] == "disk" and not b["name"].startswith(("zram", "ram"))
@@ -466,6 +466,7 @@ def schijvenoverzicht():
                           "kan_koppelen": not reden and not mp and x.get("fstype") in DATA_FS and bool(x.get("uuid")),
                           "kan_ontkoppelen": not reden and bool(mp) and vrij_pad(mp) and (mp in beheerd or not in_fstab(mp=mp))})
         uit.append({"naam": d["name"], "pad": d["path"], "grootte": d["size"], "model": (d.get("model") or "").strip(),
+                    "fabrikant": "" if (d.get("vendor") or "").strip().upper() in ("", "ATA") else d["vendor"].strip(), "serie": (d.get("serial") or "").strip(),
                     "verbinding": (d.get("tran") or "").upper(), "verwisselbaar": bool(d.get("rm")),
                     "id": vingerafdruk(d), "slot": reden or ("Ontkoppel eerst om te formatteren." if mt else ""),
                     "soort": "Systeem" if reden.startswith("Systeem") else "Geblokkeerd" if reden else "Data", "systeem": bool(reden), "delen": lijst})
@@ -910,7 +911,7 @@ def app_containers(naam):
     except ValueError:
         return [json.loads(regel) for regel in tekst.splitlines() if regel.strip().startswith("{")]
 
-LOGO_MAX = 400 * 1024
+LOGO_MAX = 3 * 1024 * 1024
 
 def app_meta(naam):
     """Weergave-gegevens van een app (naam, adres, logo); staan naast het compose-bestand en veranderen niets aan de containers."""
@@ -957,7 +958,7 @@ def app_meta_opslaan(d):
         except ValueError:
             raise Fout("Het logo kon niet gelezen worden")
         if len(data) > LOGO_MAX:
-            raise Fout("Het logo is te groot (maximaal 400 kB)")
+            raise Fout("Het logo is te groot (maximaal 3 MB)")
         nieuw = (logo_soort(data), data)
     schrijf(os.path.join(m, "meta.json"), json.dumps({"titel": titel, "url": url}))
     if nieuw or d.get("logo_weg"):
@@ -1685,7 +1686,7 @@ class Aanvraag(BaseHTTPRequestHandler):
                 return self.antwoord(401, {"fout": "Niet ingelogd"})
             try:
                 lengte = int(self.headers.get("Content-Length", 0))
-                if not 0 < lengte <= (700000 if self.path == "/api/apps/meta" else 65536) or "application/json" not in self.headers.get("Content-Type", ""):
+                if not 0 < lengte <= (4500000 if self.path == "/api/apps/meta" else 65536) or "application/json" not in self.headers.get("Content-Type", ""):
                     raise ValueError
                 d = json.loads(self.rfile.read(lengte))
                 if not isinstance(d, dict):

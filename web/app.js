@@ -214,43 +214,46 @@ function wis(d) {
   } }, true);
 }
 
-// Details van één schijf in een venster: de partities met hun bestandssysteem, aankoppelpunt en gebruik.
-function schijfPopup(d) {
-  const dlg = el('dialog', 'sp');
+// Schijven: één veld per schijf met fabrikant/model en capaciteit; een klik opent de pagina van die schijf met de rest.
+let gekozenSchijf = null;   // naam van de schijf waarvan de pagina open staat
+const naarSchijven = () => { gekozenSchijf = null; teken(); };
+let schijvenBalk = null;
+function schijfPagina(d) {
+  const rij = (k, v) => (v ? el('div', 'ds-rij', el('span', 'klein', k), el('span', '', v)) : '');
   const delen = d.delen.map((x) => {
     const info = [x.fstype || 'geen bestandssysteem', maat(x.grootte), x.koppel || 'niet aangekoppeld'].join(' · ');
-    const zij = (fn) => (e) => { dlg.close(); fn(d, x); };
     return el('div', 'sprij',
       el('div', 'wie', el('b', '', deelNaam(x)), el('span', 'klein', info), ...(x.koppel && x.totaal ? [balk(100 * x.gebruikt / x.totaal), el('span', 'klein', `${maat(x.gebruikt)} van ${maat(x.totaal)}`)] : [])),
       el('span', x.koppel ? 'rol beheerder' : 'rol', x.koppel ? 'Aangekoppeld' : x.fstype ? 'Los' : 'Leeg'),
       el('div', 'acties',
-        x.kan_koppelen ? knop('Aankoppelen', 'knop licht', zij(koppel)) : '',
-        x.kan_ontkoppelen ? knop('Ontkoppelen', 'knop licht', zij(ontkoppel)) : ''));
+        x.kan_koppelen ? knop('Aankoppelen', 'knop licht', () => koppel(d, x)) : '',
+        x.kan_ontkoppelen ? knop('Ontkoppelen', 'knop licht', () => ontkoppel(d, x)) : ''));
   });
-  dlg.append(el('h2', '', d.model || 'Schijf'),
-    el('p', 'klein', [d.pad, maat(d.grootte), d.verbinding, d.soort].filter(Boolean).join(' · ')),
-    el('div', 'splijst', ...(delen.length ? delen : [el('div', 'klein sprij', 'Geen partities of bestandssysteem')])),
-    el('div', 'knoppen', ...(d.slot ? [el('span', 'klein', d.slot)] : [knop('Formatteren', 'knop licht', () => { dlg.close(); wis(d); })]), knop('Sluiten', 'knop', () => dlg.close())));
-  dlg.addEventListener('close', () => dlg.remove());
-  document.body.append(dlg); dlg.showModal();
+  schijvenBalk = schijvenBalk || el('div', 'ap-bar', knop('← Schijven', 'knop licht', naarSchijven));
+  return [schijvenBalk,
+    el('div', 'kaart ds-kop', schijfIcoon(), el('div', 'wie', el('b', '', d.model || 'Schijf'), el('span', 'klein', [d.fabrikant, maat(d.grootte)].filter(Boolean).join(' · '))),
+      el('span', d.soort === 'Data' ? 'rol' : 'rol beheerder', d.soort)),
+    el('div', 'kaart', el('h2', '', 'Gegevens'), el('div', 'ds-lijst',
+      rij('Fabrikant', d.fabrikant), rij('Model', d.model), rij('Capaciteit', maat(d.grootte)), rij('Serienummer', d.serie),
+      rij('Pad', d.pad), rij('Verbinding', d.verbinding), rij('Type', d.verwisselbaar ? 'Verwisselbaar' : 'Vast'), rij('Status', d.slot || 'Kan worden beheerd door SetOS'))),
+    el('div', 'kaart ctlijst', el('h2', 'ds-titel', 'Partities'), el('div', 'splijst', ...(delen.length ? delen : [el('div', 'klein sprij', 'Geen partities of bestandssysteem')]))),
+    ...(d.slot ? [] : [el('div', 'kaart ds-wis', el('div', 'wie', el('b', '', 'Formatteren'), el('span', 'klein', 'Wist alles op deze schijf en maakt één nieuwe partitie.')), knop('Formatteren…', 'knop licht', () => wis(d)))])];
 }
 function schijvenPagina() {
   if (!schijfdata) return [el('div', 'kaart', el('div', 'klein', 'Laden…'))];
   if (schijfdata.fout) return [el('div', 'kaart', el('div', 'klein', schijfdata.fout))];
-  const kaarten = schijfdata.schijven.map((d) => {
-    const soort = [d.verbinding, d.verwisselbaar ? 'verwisselbaar' : ''].filter(Boolean).join(' · ');
-    const aantal = d.delen.length;
-    const kop = el('div', 'persoon kop',
-      schijfIcoon(),
-      el('div', 'wie', el('b', '', d.model || 'Schijf'), el('span', 'klein', [d.pad, maat(d.grootte), soort, `${aantal} ${aantal === 1 ? 'deel' : 'delen'}`].filter(Boolean).join(' · '))),
-      el('span', d.soort === 'Data' ? 'rol' : 'rol beheerder', d.soort),
-      el('div', 'acties', d.slot ? el('span', 'klein slot', d.slot) : knop('Formatteren', 'knop licht', (e) => { e.stopPropagation(); wis(d); })),
-      knop('›', 'pijl', (e) => { e.stopPropagation(); schijfPopup(d); }));
-    kop.querySelector('.pijl').setAttribute('aria-label', `Details van ${d.model || d.pad}`);
-    kop.addEventListener('click', () => schijfPopup(d));
-    return el('div', 'sd', kop);
+  const gekozen = gekozenSchijf && schijfdata.schijven.find((d) => d.naam === gekozenSchijf);
+  if (gekozen) return schijfPagina(gekozen);
+  gekozenSchijf = null;
+  const velden = schijfdata.schijven.map((d) => {
+    const open = () => { gekozenSchijf = d.naam; teken(); window.scrollTo(0, 0); };
+    const v = el('button', 'sv', schijfIcoon(),
+      el('div', 'wie', el('b', '', d.model || 'Schijf'), el('span', 'klein', [d.fabrikant, d.pad].filter(Boolean).join(' · '))),
+      el('span', 'sv-groot', maat(d.grootte)), el('span', 'pijl', '›'));
+    v.type = 'button'; v.addEventListener('click', open); v.setAttribute('aria-label', `Details van ${d.model || d.pad}`);
+    return v;
   });
-  return [el('div', 'balkje', el('span', 'klein', `${kaarten.length} ${kaarten.length === 1 ? 'schijf' : 'schijven'}`), knop('Vernieuwen', 'knop licht', haalSchijven)), el('div', 'kaart ctlijst', ...kaarten)];
+  return [el('div', 'balkje', el('span', 'klein', `${velden.length} ${velden.length === 1 ? 'schijf' : 'schijven'}`), knop('Vernieuwen', 'knop licht', haalSchijven)), el('div', 'sv-raster', ...velden)];
 }
 async function haalSchijven() {
   const r = await fetch('/api/schijven');
@@ -273,7 +276,11 @@ function teken() {
   $('#teller').hidden = !gegevens.updates;
   $('button.uit span').textContent = `Uitloggen (${gegevens.gebruiker})`;
   const pagina = actief.hash;
-  $('#inhoud').replaceChildren(...(actief === links[0] ? dashboard(gegevens) : pagina === '#gebruikers' ? gebruikers() : pagina === '#shares' ? shares() : pagina === '#schijven' ? schijvenPagina() : pagina === '#bestanden' ? bestandenPagina() : pagina === '#apps' ? appsPagina() : pagina === '#updates' ? updatesPagina() : [el('div', 'kaart', el('h2', '', naam), el('div', 'klein', 'Dit onderdeel volgt in een latere fase.'))]));
+  const inhoud = [...(actief === links[0] ? dashboard(gegevens) : pagina === '#gebruikers' ? gebruikers() : pagina === '#shares' ? shares() : pagina === '#schijven' ? schijvenPagina() : pagina === '#bestanden' ? bestandenPagina() : pagina === '#apps' ? appsPagina() : pagina === '#updates' ? updatesPagina() : [el('div', 'kaart', el('h2', '', naam), el('div', 'klein', 'Dit onderdeel volgt in een latere fase.'))])];
+  // Is dit precies wat er al staat (zoals een formulier dat je net invult), dan niets vervangen: anders raak je de cursor kwijt
+  const nu = [...$('#inhoud').children];
+  if (inhoud.length === nu.length && inhoud.every((n, i) => n === nu[i])) return;
+  $('#inhoud').replaceChildren(...inhoud);
 }
 
 async function haal() {

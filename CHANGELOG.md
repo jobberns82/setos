@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.16.0 (2026-12-15)
+- Schijven: elke schijf staat in een eigen veld met het model (de fabrikant zit daarin) en de capaciteit. Een klik opent de pagina van die schijf, geen pop-up en geen uitgeklapte regel. Daar staan de gegevens (fabrikant, model, serienummer, pad, verbinding, type, status), de partities met aankoppelen en ontkoppelen, en formatteren.
+
+## 0.15.2 (2026-12-15)
+- Opgelost: tijdens het invullen van een nieuwe of bestaande app raakte je het veld kwijt, waardoor je niet verder kon typen. De pagina werd elke 3 seconden ververst en bouwde het formulier daarbij opnieuw op. Nu blijft het formulier staan zoals het is.
+- Het naamveld herschrijft de tekst niet meer terwijl je typt. Hoofdletters en spaties mogen; de naam wordt na het typen kleine letters met streepjes (dat vraagt Docker).
+
+## 0.15.1 (2026-12-15)
+- Een logo van een app mag nu tot 3 MB groot zijn (was 400 kB).
+
 ## 0.15.0 (2026-12-15)
 - Apps: een tegel opent de app (op de eerste poort, of op het adres dat je zelf instelt).
 - Potloodje op elke tegel: bewerk de naam in het overzicht, het adres en het logo (PNG, JPG, GIF, WebP of SVG, tot 400 kB), en daaronder het compose-bestand en het formulier, die elkaar live aanpassen. Alleen naam, adres of logo wijzigen raakt de containers niet; wijzig je het compose-bestand, dan wordt de app opnieuw gestart.

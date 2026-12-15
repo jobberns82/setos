@@ -207,7 +207,11 @@
 
     const naamVeld = o.nieuw ? veld('naam', 'text', 'Naam van de app, bijvoorbeeld jellyfin') : null;
     if (naamVeld) {
-      naamVeld.addEventListener('input', () => { naamVeld.value = naamVeld.value.toLowerCase().replace(/\s+/g, '-'); naam = naamVeld.value; status(); });
+      // Tijdens het typen blijft de tekst ongemoeid (de tekst herschrijven terwijl je typt geeft problemen, vooral in Safari);
+      // de app-naam is de kleine-lettervorm, en het veld wordt bijgewerkt zodra je het veld verlaat.
+      const schoon = (t) => t.trim().toLowerCase().replace(/\s+/g, '-');
+      naamVeld.addEventListener('input', () => { naam = schoon(naamVeld.value); status(); });
+      naamVeld.addEventListener('change', () => { naamVeld.value = naam; });
     }
     const beeldVeld = inv('bijvoorbeeld jellyfin/jellyfin:latest', '', (w) => { ds.image = w; });
     const meldingen = el('div', 'cf-meld');
