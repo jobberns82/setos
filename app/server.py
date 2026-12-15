@@ -376,6 +376,7 @@ def controleer(naam, ww):
 # los van wat de pagina toont. De systeemschijf en LVM/RAID/versleuteling blijven altijd buiten bereik.
 SCHIJF_NAAM = re.compile(r"[A-Za-z0-9][A-Za-z0-9_-]{0,15}")   # ook het ext4-label, max 16 tekens
 DATA_FS = {"ext4": "ext4", "xfs": "xfs", "btrfs": "btrfs", "exfat": "exfat", "vfat": "vfat", "ntfs": "ntfs3"}
+ZONDER_RECHTEN = {"exfat", "vfat", "ntfs"}   # Windows- en Mac-schijven
 SAMENGESTELD = {"LVM2_member", "linux_raid_member", "crypto_LUKS", "zfs_member", "bcache"}
 FSTAB = "/etc/fstab"
 MERK = "# SetOS"
@@ -504,7 +505,13 @@ def koppel_aan(deel, fstype, mp):
     nieuw = not os.path.exists(mp)
     os.makedirs(mp, exist_ok=True)
     oud = fstab()
-    schrijf_fstab(oud + [f"{MERK}: aangekoppeld via SetOS", f"UUID={uuid} {mp} {DATA_FS[fstype]} defaults,nofail 0 {2 if fstype == 'ext4' else 0}"])
+    opties = "defaults,nofail"
+    if fstype in ZONDER_RECHTEN:   # kent geen eigenaar per bestand: root is eigenaar, de groep setos mag ook schrijven
+        try:
+            opties += f",uid=0,gid={grp.getgrnam('setos').gr_gid},umask=0002"
+        except KeyError:
+            pass
+    schrijf_fstab(oud + [f"{MERK}: aangekoppeld via SetOS", f"UUID={uuid} {mp} {DATA_FS[fstype]} {opties} 0 {2 if fstype == 'ext4' else 0}"])
     try:
         voer("mount", mp, tijd=120)
     except Fout:

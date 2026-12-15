@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.20.2 (2026-12-15)
+- Schijven met exFAT, FAT of NTFS (Windows- en Mac-schijven) worden nu aangekoppeld zodat de groep setos er ook mag schrijven. Zo werkt een share op zo'n schijf ook om bestanden op te slaan. Geldt voor schijven die je vanaf nu aankoppelt; een al aangekoppelde schijf eerst ontkoppelen en opnieuw aankoppelen.
+
 ## 0.20.1 (2026-12-15)
 Controle van Apps, Schijven en Instellingen op betrouwbaarheid. Opgelost:
 - Bestanden zoals /etc/fstab worden nu echt op de schijf gezet (fsync) voordat het oude bestand wordt vervangen, en houden hun rechten. Een stroomstoring op het verkeerde moment kan /etc/fstab zo niet meer leeg achterlaten.
