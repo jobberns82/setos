@@ -1,5 +1,6 @@
 #!/usr/bin/python3
 """SetOS: beheerpaneel voor Debian. Alleen de standaardbibliotheek en python3-pam."""
+import wsterminal
 import grp, hashlib, tempfile, urllib.parse, urllib.request, ipaddress, json, os, pwd, re, secrets, shutil, socket, subprocess, threading, time
 from http import cookies
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -1198,7 +1199,34 @@ def beheer_apps(actie, d, zelf):
     if actie == "wijzig":
         controleer_compose(m, str(d.get("compose", "")))
         return app_taak(naam, [["up", "-d", "--remove-orphans"]], zelf)
+    if actie in ("start", "stop", "herstart"):
+        return app_taak(naam, [{"start": ["start"], "stop": ["stop"], "herstart": ["restart"]}[actie]], zelf)
     raise Fout("Onbekende actie")
+
+def app_info(naam):
+    m = app_map(naam)
+    uit = []
+    for c in app_containers(naam):
+        poorten = sorted({f"{p['PublishedPort']}→{p['TargetPort']}" for p in (c.get("Publishers") or []) if p.get("PublishedPort")})
+        uit.append({"id": str(c.get("ID", ""))[:12], "naam": c.get("Name", ""), "dienst": c.get("Service", ""), "image": c.get("Image", ""),
+                    "staat": c.get("State", ""), "status": c.get("Status", ""), "gezond": c.get("Health", ""), "poorten": poorten})
+    return {"containers": uit, "map": m, "data": os.path.join(appdata() or "", naam)}
+
+def app_logs(naam, tail):
+    r = dc(naam, "logs", "--no-color", "--timestamps", "--tail", str(max(10, min(int(tail), 2000))), tijd=30)
+    return (r.stdout + r.stderr)[-200000:]
+
+def app_terminal(h, naam, dienst, kolommen, rijen):
+    cs = [c for c in app_containers(naam) if not dienst or c.get("Service") == dienst]
+    if not cs:
+        raise Fout("Deze app heeft geen container")
+    c = cs[0]
+    melding = None if c.get("State") == "running" else "De container draait niet."
+    argv = ["docker", "exec", "-it", "-e", "TERM=xterm-256color", str(c.get("ID", "")), "sh", "-c", "command -v bash >/dev/null 2>&1 && exec bash || exec sh"]
+    if not re.fullmatch(r"[0-9a-f]{12,64}", str(c.get("ID", ""))):
+        raise Fout("Onbekende container")
+    print(f"Apps: terminal geopend in {naam}/{c.get('Service', '')}", flush=True)
+    return wsterminal.sessie(h, argv, kolommen, rijen, Fout, melding)
 
 def beheer_bestanden(actie, d, zelf):
     try:
@@ -1595,10 +1623,11 @@ class Aanvraag(BaseHTTPRequestHandler):
                 return self.antwoord(404, {"fout": "Geen logo"})
             soort = {"png": "image/png", "jpg": "image/jpeg", "gif": "image/gif", "webp": "image/webp", "svg": "image/svg+xml"}[lp.rsplit(".", 1)[1]]
             return self.antwoord(200, inhoud, soort, extra=[("Content-Security-Policy", "sandbox; default-src 'none'; style-src 'unsafe-inline'")])
-        if pad in ("/api/apps", "/api/apps/compose"):
+        if pad in ("/api/apps", "/api/apps/compose", "/api/apps/info", "/api/apps/logs", "/api/apps/terminal"):
             if not self.gebruiker():
                 return self.antwoord(401, {"fout": "Niet ingelogd"})
-            naam = urllib.parse.parse_qs(urllib.parse.urlsplit(self.path).query).get("naam", [""])[0]
+            q = urllib.parse.parse_qs(urllib.parse.urlsplit(self.path).query)
+            naam = q.get("naam", [""])[0]
             try:
                 if pad == "/api/apps":
                     basis = appdata()
@@ -1612,10 +1641,21 @@ class Aanvraag(BaseHTTPRequestHandler):
                                                            + [{"pad": "systeem", "naam": "Systeemschijf", "vrij": shutil.disk_usage("/").free}]})
                 if pad == "/api/apps/compose":
                     return self.antwoord(200, {"compose": lees(os.path.join(app_map(naam), "docker-compose.yml"))})
+                if pad == "/api/apps/info":
+                    return self.antwoord(200, app_info(naam))
+                if pad == "/api/apps/logs":
+                    app_map(naam)
+                    return self.antwoord(200, {"logboek": app_logs(naam, q.get("tail", ["300"])[0])})
+                if pad == "/api/apps/terminal":
+                    herkomst = self.headers.get("Origin")
+                    if not herkomst or herkomst.split("://", 1)[-1] != self.headers.get("Host"):
+                        return self.antwoord(403, {"fout": "Verkeerde herkomst"})
+                    app_map(naam)
+                    return app_terminal(self, naam, q.get("dienst", [""])[0], int(q.get("c", ["80"])[0]), int(q.get("r", ["24"])[0]))
                 return self.antwoord(404, {"fout": "Niet gevonden"})
             except Fout as f:
                 return self.antwoord(400, {"fout": str(f)})
-            except (OSError, subprocess.SubprocessError):
+            except (OSError, subprocess.SubprocessError, ValueError):
                 return self.antwoord(400, {"fout": "Dat kon niet worden gelezen"})
         if pad == "/api/taak":
             if not self.gebruiker():

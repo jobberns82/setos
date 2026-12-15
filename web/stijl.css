@@ -449,3 +449,19 @@ dialog .upd-notities{max-height:46vh;overflow:auto;margin:0;padding:12px 14px;bo
 .hoofd main .kaart.ctlijst>.ct-bar .ct-acties{display:flex;align-items:center;gap:8px}
 .hoofd main .kaart.ctlijst>.ct-bar .knop{padding:6px 12px;min-height:0}
 .hoofd main .kaart.ctlijst .upd-notities{margin:0;border-top:1px solid var(--line);border-radius:0;max-height:260px;overflow:auto;padding:12px 14px}
+
+/* 0.18.0: actieregel bovenaan de app-pagina (zoals Dock), hoger compose-veld */
+.ar-rij{display:flex;align-items:center;gap:12px;padding:0 0 14px;margin:0 0 4px;border-bottom:1px solid var(--line);min-height:40px}
+.ar-rij .ap-stip{width:10px;height:10px}
+.ar-naam{font-size:1.02rem;white-space:nowrap}
+.ar-status{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--muted);font-size:.92rem}
+.ar-status.waarschuw{color:var(--warn)}
+.ar-poorten{white-space:nowrap}
+.ar-iconen{display:flex;align-items:center;gap:2px;margin-left:auto}
+.ar-iconen .ib{width:34px;height:34px;display:inline-flex;align-items:center;justify-content:center}
+.ar-info{display:flex;flex-direction:column;gap:14px;max-height:60vh;overflow:auto}
+.ar-cont{display:flex;flex-direction:column;gap:4px}
+.ar-ir{display:grid;grid-template-columns:110px 1fr;gap:10px;font-size:.92rem;overflow-wrap:anywhere}
+.ar-keuze{display:block;width:100%;margin:6px 0;text-align:left}
+.cf-pagina textarea,.cf-kaart textarea[name=compose]{min-height:320px}
+@media(max-width:700px){.ar-rij{flex-wrap:wrap}.ar-status{flex-basis:100%;order:5}.ar-iconen{margin-left:auto}}

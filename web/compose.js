@@ -337,7 +337,7 @@
     });
 
     // Pagina-uitvoering: Compose staat bovenaan, het formulier eronder; ze passen elkaar direct aan
-    const yamlVeld = el('textarea'); yamlVeld.name = 'compose'; yamlVeld.rows = 12; yamlVeld.spellcheck = false; yamlVeld.setAttribute('aria-label', 'Compose-bestand');
+    const yamlVeld = el('textarea'); yamlVeld.name = 'compose'; yamlVeld.rows = 16; yamlVeld.spellcheck = false; yamlVeld.setAttribute('aria-label', 'Compose-bestand');
     yamlVeld.placeholder = 'services:\n  mijnapp:\n    image: ...\n    ports:\n      - "8080:80"\n    volumes:\n      - ${APPDATA}/config:/config\n    restart: unless-stopped';
     const yamlNota = el('p', 'klein');
     let lezer = 0;

@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.18.0 (2026-12-15)
+- App-pagina (potlood): bovenaan staat nu de regel uit Dock met stip, naam, status, poorten en pictogrammen voor herstarten, stoppen of starten, compose, informatie, logs en terminal. De status ververst zelf.
+- Terminal in een container is terug, nu per app (kies de container als er meer zijn). De WebSocket-terminal staat in een eigen module (`wsterminal.py`), zodat de terminal voor de server zelf die ook kan gebruiken.
+- Nieuwe app: naam in het overzicht, adres en logo kun je nu al bij het aanmaken kiezen.
+- Het compose-veld is hoger.
+
 ## 0.17.0 (2026-12-15)
 - Opgeruimd: de containerbeheer-code uit setOS is weg (herstarten, logs, terminal, opruimen, automatisch bijwerken en herstellen). Dat doet Dock. setOS doet niets meer automatisch: alleen op jouw klik.
 - Apps: de acties bijwerken, starten, stoppen, herstarten en verwijderen zijn uit setOS gehaald; aanmaken en bewerken (compose, naam, adres, logo) blijven.

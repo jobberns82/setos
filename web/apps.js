@@ -11,7 +11,7 @@
     if (r.status === 401) return location.replace('/login');
     const d = await r.json().catch(() => ({}));
     data = r.ok ? d : { fout: d.fout || 'De apps konden niet worden gelezen' };
-    teken();
+    teken(); rijBij();
   }
 
   async function stuurApp(actie, gegevens) {
@@ -34,6 +34,7 @@
       const t = await r.json();
       bezig[naam].regel = (t.log && t.log.length ? t.log[t.log.length - 1] : t.huidig) || 'Bezig…';
       bezig[naam].log = t.log || [];
+      rijBij();
       if (t.klaar) { if (t.fout) melding[naam] = { fout: true, tekst: t.fout, log: t.log || [] }; break; }
       teken();
     }
@@ -62,13 +63,21 @@
   // ---- de pagina Apps: overzicht met tegels; Nieuwe app opent een eigen scherm met Compose bovenaan en het formulier eronder
   let formulier = null;
   let scherm = 'lijst';   // 'lijst', 'nieuw' of 'bewerk'
-  function naarLijst() { formulier = null; bewerkApp = null; scherm = 'lijst'; teken(); haalApps(); }
+  function naarLijst() { formulier = null; bewerkApp = null; rij = null; scherm = 'lijst'; teken(); haalApps(); }
   function bouwFormulier() {
     const fout = el('p', 'fout');
     const ok = el('button', 'knop', 'Installeren'); ok.type = 'button';
     const doos = el('div', 'kaart cf-kaart');
+    const wg = weergaveBlok({ naam: '', logo: 0 }, fout);
     composeVenster({ pagina: true, nieuw: true, titel: 'Nieuwe app', tekst: 'Installeren',
-      doe: (naam, compose) => stuurApp('installeer', { naam, compose }),
+      doe: async (naam, compose) => {
+        const r = await stuurApp('installeer', { naam, compose });
+        if (!wg.leeg()) {   // de app staat er al: een fout bij de weergave mag het installeren niet ongedaan lijken te maken
+          try { await stuurApp('meta', { naam, ...wg.meta() }); }
+          catch (e) { melding[naam] = { fout: true, tekst: `Weergave niet opgeslagen: ${e.message}` }; }
+        }
+        return r;
+      },
       maak: (titel, inhoud, actie) => {
         ok.addEventListener('click', async () => {
           ok.disabled = true; fout.textContent = '';
@@ -76,7 +85,7 @@
           catch (er) { if (!er.stil) fout.textContent = er.message; }
           ok.disabled = false;
         });
-        doos.append(el('h2', '', titel), ...inhoud, fout, el('div', 'knoppen', knop('Annuleren', 'knop licht', naarLijst), ok));
+        doos.append(el('h2', '', titel), wg.weergave, ...inhoud, fout, el('div', 'knoppen', knop('Annuleren', 'knop licht', naarLijst), ok));
         return doos;
       } });
     return doos;
@@ -105,6 +114,165 @@
     t.append(pot);
     return t;
   }
+  // ---- het blok "Weergave" (naam, adres, logo): gebruikt bij het aanmaken én bij het bewerken
+  function weergaveBlok(a, fout) {
+    const titel = veld('titel', 'text', a.naam || 'Naam in het overzicht'); titel.value = a.titel || ''; titel.maxLength = 60;
+    const url = veld('url', 'url', standaardAdres(a) || 'http://…'); url.value = a.url || ''; url.autocapitalize = 'none';
+    let logoNieuw = null, logoWeg = false;
+    const heeft = () => !!(logoNieuw || (a.logo && !logoWeg));
+    const weg = knop('Logo wissen', 'knop licht', () => { logoNieuw = null; logoWeg = true; bestand.value = ''; toon(); });
+    const kijk = el('span', 'ap-letter ap-klein');
+    const toon = () => {
+      kijk.replaceChildren(); kijk.classList.toggle('met-logo', heeft());
+      if (heeft()) { const i = el('img'); i.src = logoNieuw || logoUrl(a); i.alt = ''; kijk.append(i); } else kijk.textContent = ((a.naam || titel.value || '?')[0] || '?').toUpperCase();
+      weg.hidden = !heeft();
+    };
+    const bestand = el('input'); bestand.type = 'file'; bestand.accept = 'image/png,image/jpeg,image/gif,image/webp,image/svg+xml'; bestand.hidden = true;
+    bestand.addEventListener('change', () => {
+      const f = bestand.files[0]; if (!f) return;
+      if (f.size > 3 * 1024 * 1024) { fout.textContent = 'Het logo is te groot (maximaal 3 MB)'; bestand.value = ''; return; }
+      const lezer = new FileReader(); fout.textContent = '';
+      lezer.onload = () => { logoNieuw = lezer.result; logoWeg = false; toon(); };
+      lezer.readAsDataURL(f);
+    });
+    titel.addEventListener('input', () => { if (!a.naam && !heeft()) toon(); });
+    toon();
+    const weergave = el('div', 'cf-blok',
+      el('b', '', 'Weergave'),
+      el('div', 'ap-vorm',
+        el('label', 'cf-veld', el('span', 'klein', 'Naam in het overzicht'), titel),
+        el('label', 'cf-veld', el('span', 'klein', 'Adres om de app te openen'), url),
+        el('div', 'cf-veld', el('span', 'klein', 'Logo'), el('div', 'ap-logorij', kijk, knop('Logo kiezen…', 'knop licht', () => bestand.click()), weg, bestand))),
+      el('p', 'klein', 'Laat het adres leeg om de app te openen op de eerste poort. Een logo mag PNG, JPG, GIF, WebP of SVG zijn, tot 3 MB.'));
+    const leeg = () => !titel.value.trim() && !url.value.trim() && !logoNieuw && !logoWeg;
+    return { weergave, titel, url, leeg,
+      meta: () => ({ titel: titel.value, url: url.value.trim(), ...(logoNieuw ? { logo: logoNieuw } : {}), ...(logoWeg ? { logo_weg: true } : {}) }) };
+  }
+  // ---- de regel bovenaan de app-pagina, zoals in Dock: stip, naam, status, poorten en pictogrammen
+  const SVG = (d, vul) => `<svg viewBox="0 0 24 24" width="18" height="18" ${vul ? 'fill="currentColor"' : 'fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"'}>${d}</svg>`;
+  const ICO = {
+    herstart: SVG('<path d="M20 12a8 8 0 1 1-2.6-5.9"/><path d="M20 4v5h-5"/>'),
+    stop: SVG('<rect x="6" y="6" width="12" height="12" rx="2"/>', 1),
+    start: SVG('<path d="M8 5v14l11-7z"/>', 1),
+    compose: SVG('<path d="M8 7l-5 5 5 5M16 7l5 5-5 5"/>'),
+    info: SVG('<circle cx="12" cy="12" r="9"/><path d="M12 11v6"/><circle cx="12" cy="7.6" r=".8" fill="currentColor"/>'),
+    logs: SVG('<path d="M4 7h16M4 12h16M4 17h10"/>'),
+    terminal: SVG('<path d="M5 8l4 4-4 4"/><path d="M12 17h7"/>'),
+  };
+  const STATUS_TEKST = { actief: 'Draait', deels: 'Deels actief', gestopt: 'Gestopt', bezig: 'Bezig' };
+  let rij = null;
+  function actieRij(a0, naarCompose) {
+    const stip = el('i', 'ap-stip'); const naam = el('b', 'ar-naam', a0.titel || a0.naam);
+    const status = el('span', 'ar-status'); const poorten = el('span', 'ar-poorten klein');
+    const ib = (naam, titel, doe) => { const b = el('button', 'ib'); b.type = 'button'; b.title = titel; b.setAttribute('aria-label', titel); b.innerHTML = ICO[naam]; b.addEventListener('click', doe); return b; };
+    const herstart = ib('herstart', 'Herstarten', () => actie('herstart'));
+    const stopStart = ib('stop', 'Stoppen', () => actie(huidig().status === 'gestopt' ? 'start' : 'stop'));
+    const iconen = el('div', 'ar-iconen', herstart, stopStart, ib('compose', 'Compose', naarCompose), ib('info', 'Informatie', () => infoVenster(a0)), ib('logs', 'Logs', () => logsVenster(a0)), ib('terminal', 'Terminal', () => terminalKies(a0)));
+    const huidig = () => ((data && data.apps) || []).find((x) => x.naam === a0.naam) || a0;
+    async function actie(wat) { try { await stuurApp(wat, { naam: a0.naam }); } catch (e) { melding[a0.naam] = { fout: true, tekst: e.message }; } werk(); }
+    function werk() {
+      const a = huidig(), b = bezig[a.naam], m = melding[a.naam];
+      const st = b ? 'bezig' : a.status;
+      stip.className = `ap-stip ${m && !b ? 'gestopt' : st}`;
+      naam.textContent = a.titel || a.naam;
+      status.textContent = b ? b.regel : m ? m.tekst : (STATUS_TEKST[st] || st);
+      status.classList.toggle('waarschuw', !!(m && !b));
+      poorten.textContent = a.poorten && a.poorten.length ? a.poorten.slice(0, 3).map((p) => `:${p}`).join(' ') : `${a.containers} ${a.containers === 1 ? 'container' : 'containers'}`;
+      const gestopt = st === 'gestopt';
+      stopStart.innerHTML = gestopt ? ICO.start : ICO.stop; stopStart.title = gestopt ? 'Starten' : 'Stoppen'; stopStart.setAttribute('aria-label', stopStart.title);
+      for (const k of [herstart, stopStart]) k.disabled = !!b;
+    }
+    werk();
+    const r = el('div', 'ar-rij', stip, naam, status, poorten, iconen); r.werk = werk;
+    return r;
+  }
+  const rijBij = () => { if (rij && rij.werk) rij.werk(); };
+
+  function infoVenster(a) {
+    const d = el('dialog', 'breed'); const inh = el('div', 'ar-info', el('p', 'klein', 'Laden…'));
+    d.append(el('h2', '', `Informatie: ${a.titel || a.naam}`), inh, el('div', 'knoppen', knop('Sluiten', 'knop licht', () => d.close())));
+    document.body.append(d); d.showModal(); d.addEventListener('close', () => d.remove());
+    fetch(`/api/apps/info?naam=${encodeURIComponent(a.naam)}`).then((r) => r.json().then((j) => ({ r, j }))).then(({ r, j }) => {
+      if (!r.ok) { inh.replaceChildren(el('p', 'fout', j.fout || 'Lezen is niet gelukt')); return; }
+      const regel = (k, w) => el('div', 'ar-ir', el('span', 'klein', k), el('span', '', w || '-'));
+      inh.replaceChildren(
+        ...j.containers.map((c) => el('div', 'ar-cont', el('b', '', c.dienst || c.naam),
+          regel('Container', c.naam), regel('Image', c.image), regel('Status', [c.status || c.staat, c.gezond].filter(Boolean).join(' · ')),
+          regel('Poorten', c.poorten.join(', ')))),
+        ...(j.containers.length ? [] : [el('p', 'klein', 'Er zijn geen containers.')]),
+        el('div', 'ar-cont', el('b', '', 'Op de server'), regel('Compose-map', j.map), regel('Appdata', j.data)));
+    }).catch(() => inh.replaceChildren(el('p', 'fout', 'Geen verbinding met de server')));
+  }
+
+  function logsVenster(a) {
+    const zoek = el('input'); zoek.type = 'search'; zoek.placeholder = 'Zoeken in de logs'; zoek.setAttribute('aria-label', 'Zoeken in de logs');
+    const pre = el('pre', 'logboek'); pre.style.minHeight = '40vh';
+    const telt = el('span', 'klein'); let pauze = false; let regels = [];
+    const pauzeKnop = knop('Pauzeren', 'knop licht', () => { pauze = !pauze; pauzeKnop.textContent = pauze ? 'Doorgaan' : 'Pauzeren'; if (!pauze) laad(); });
+    const d = el('dialog', 'breed');
+    d.append(el('h2', '', `Logs: ${a.titel || a.naam}`), el('div', 'cf-nieuw', zoek, pauzeKnop), pre, el('div', 'balkje ruimte', telt, el('div', 'knoppen', knop('Sluiten', 'knop licht', () => d.close()))));
+    document.body.append(d); d.showModal();
+    function toon() {
+      const q = zoek.value.toLowerCase(); const g = q ? regels.filter((x) => x.toLowerCase().includes(q)) : regels;
+      const onder = pre.scrollTop + pre.clientHeight >= pre.scrollHeight - 30;
+      pre.textContent = g.length ? g.join('\n') : 'Geen logs.';
+      telt.textContent = q ? `${g.length} van ${regels.length} regels` : `${regels.length} regels`;
+      if (onder) pre.scrollTop = pre.scrollHeight;
+    }
+    async function laad() {
+      if (pauze || !d.open) return;
+      const r = await fetch(`/api/apps/logs?naam=${encodeURIComponent(a.naam)}&tail=500`).catch(() => null);
+      const j = r ? await r.json().catch(() => ({})) : {};
+      if (r && r.ok) { regels = (j.logboek || '').split('\n').filter(Boolean); toon(); } else telt.textContent = j.fout || 'Lezen is niet gelukt';
+    }
+    zoek.addEventListener('input', toon);
+    const timer = setInterval(laad, 2000);
+    d.addEventListener('close', () => { clearInterval(timer); d.remove(); });
+    laad();
+  }
+
+  let xterm = null;
+  function laadXterm() {
+    if (xterm) return xterm;
+    xterm = new Promise((ok, fout) => {
+      const css = el('link'); css.rel = 'stylesheet'; css.href = '/xterm.css'; document.head.append(css);
+      const js = el('script'); js.src = '/xterm.js'; js.onload = ok; js.onerror = () => { xterm = null; fout(new Error('De terminal kon niet worden geladen')); };
+      document.head.append(js);
+    });
+    return xterm;
+  }
+  // Heeft de app meer dan één container, kies er dan eerst een
+  async function terminalKies(a) {
+    const r = await fetch(`/api/apps/info?naam=${encodeURIComponent(a.naam)}`).catch(() => null);
+    const j = r ? await r.json().catch(() => ({})) : {};
+    const lijst = (j.containers || []).filter((c) => c.staat === 'running');
+    if (!lijst.length) { melding[a.naam] = { fout: true, tekst: 'Er draait geen container om een terminal in te openen' }; return rijBij(); }
+    if (lijst.length === 1) return terminalVenster(a, lijst[0].dienst);
+    const d = el('dialog'); d.append(el('h2', '', 'Terminal in welke container?'),
+      ...lijst.map((c) => knop(c.dienst || c.naam, 'knop licht ar-keuze', () => { d.close(); terminalVenster(a, c.dienst); })),
+      el('div', 'knoppen', knop('Annuleren', 'knop licht', () => d.close())));
+    document.body.append(d); d.showModal(); d.addEventListener('close', () => d.remove());
+  }
+  async function terminalVenster(a, dienst) {
+    try { await laadXterm(); } catch (e) { melding[a.naam] = { fout: true, tekst: e.message }; return rijBij(); }
+    const vak = el('div', 'termvak'); const staat = el('span', 'klein', 'Verbinden…'); const d = el('dialog', 'breed');
+    d.append(el('h2', '', `Terminal: ${a.titel || a.naam}${dienst ? ` (${dienst})` : ''}`), vak, el('div', 'balkje ruimte', staat, el('div', 'knoppen', knop('Sluiten', 'knop licht', () => d.close()))));
+    document.body.append(d); d.showModal();
+    const t = new XTerm.Terminal({ cursorBlink: true, fontSize: 13, fontFamily: 'ui-monospace, "SF Mono", Menlo, Consolas, monospace', theme: { background: '#0f1b2e', foreground: '#d6deea' }, scrollback: 5000 });
+    const fit = new XTerm.FitAddon(); t.loadAddon(fit); t.open(vak); try { fit.fit(); } catch { /* nog niet zichtbaar */ }
+    const ws = new WebSocket(`${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/api/apps/terminal?naam=${encodeURIComponent(a.naam)}&dienst=${encodeURIComponent(dienst || '')}&c=${t.cols}&r=${t.rows}`);
+    ws.binaryType = 'arraybuffer';
+    const stuurWs = (o) => { if (ws.readyState === 1) ws.send(JSON.stringify(o)); };
+    let verbonden = false;
+    ws.onopen = () => { verbonden = true; staat.textContent = 'Verbonden'; stuurWs({ t: 'r', c: t.cols, r: t.rows }); t.focus(); };
+    ws.onmessage = (m) => t.write(new Uint8Array(m.data));
+    ws.onclose = () => { staat.textContent = verbonden ? 'Verbinding verbroken' : 'Kon geen verbinding maken'; };
+    t.onData((x) => stuurWs({ t: 'i', d: x }));
+    t.onResize(({ cols, rows }) => stuurWs({ t: 'r', c: cols, r: rows }));
+    const obs = new ResizeObserver(() => { try { fit.fit(); } catch { /* nog niet zichtbaar */ } }); obs.observe(vak);
+    d.addEventListener('close', () => { obs.disconnect(); ws.close(); t.dispose(); d.remove(); });
+  }
+
   // ---- bestaande app bewerken: naam, adres en logo, daaronder Compose en formulier
   let bewerkApp = null;
   async function bewerk(a) {
@@ -119,32 +287,11 @@
     const fout = el('p', 'fout');
     const ok = el('button', 'knop', 'Opslaan'); ok.type = 'button';
     const doos = el('div', 'kaart cf-kaart');
-    const titel = veld('titel', 'text', a.naam); titel.value = a.titel || ''; titel.maxLength = 60;
-    const url = veld('url', 'url', standaardAdres(a) || 'http://…'); url.value = a.url || ''; url.autocapitalize = 'none';
-    let logoNieuw = null, logoWeg = false;
-    const weg = knop('Logo wissen', 'knop licht', () => { logoNieuw = null; logoWeg = true; bestand.value = ''; toon(); });
-    const kijk = el('span', 'ap-letter ap-klein'); const toon = () => { kijk.replaceChildren(); kijk.classList.toggle('met-logo', !!(logoNieuw || (a.logo && !logoWeg)));
-      if (logoNieuw || (a.logo && !logoWeg)) { const i = el('img'); i.src = logoNieuw || logoUrl(a); i.alt = ''; kijk.append(i); } else kijk.textContent = (a.naam[0] || '?').toUpperCase();
-      weg.hidden = !(logoNieuw || (a.logo && !logoWeg)); };
-    const bestand = el('input'); bestand.type = 'file'; bestand.accept = 'image/png,image/jpeg,image/gif,image/webp,image/svg+xml'; bestand.hidden = true;
-    bestand.addEventListener('change', () => {
-      const f = bestand.files[0]; if (!f) return;
-      if (f.size > 3 * 1024 * 1024) { fout.textContent = 'Het logo is te groot (maximaal 3 MB)'; bestand.value = ''; return; }
-      const lezer = new FileReader(); fout.textContent = '';
-      lezer.onload = () => { logoNieuw = lezer.result; logoWeg = false; toon(); };
-      lezer.readAsDataURL(f);
-    });
-    toon();
-    const weergave = el('div', 'cf-blok',
-      el('b', '', 'Weergave'),
-      el('div', 'ap-vorm',
-        el('label', 'cf-veld', el('span', 'klein', 'Naam in het overzicht'), titel),
-        el('label', 'cf-veld', el('span', 'klein', 'Adres om de app te openen'), url),
-        el('div', 'cf-veld', el('span', 'klein', 'Logo'), el('div', 'ap-logorij', kijk, knop('Logo kiezen…', 'knop licht', () => bestand.click()), weg, bestand))),
-      el('p', 'klein', 'Laat het adres leeg om de app te openen op de eerste poort. Een logo mag PNG, JPG, GIF, WebP of SVG zijn, tot 3 MB.'));
+    const wg = weergaveBlok(a, fout);
+    const weergave = wg.weergave; const titel = wg.titel;
     composeVenster({ pagina: true, nieuw: false, naam: a.naam, compose: origineel, titel: `${a.titel || a.naam} bewerken`, tekst: 'Opslaan',
       doe: async (naam, compose) => {
-        await stuurApp('meta', { naam: a.naam, titel: titel.value, url: url.value.trim(), ...(logoNieuw ? { logo: logoNieuw } : {}), ...(logoWeg ? { logo_weg: true } : {}) });
+        await stuurApp('meta', { naam: a.naam, titel: titel.value, url: url.value.trim(), ...wg.meta() });
         if (compose !== origineel) return stuurApp('wijzig', { naam: a.naam, compose });
       },
       maak: (t, inhoud, actie) => {
@@ -154,7 +301,8 @@
           catch (er) { if (!er.stil) fout.textContent = er.message; }
           ok.disabled = false;
         });
-        doos.append(el('h2', '', t), weergave, ...inhoud, fout, el('div', 'knoppen', knop('Annuleren', 'knop licht', naarLijst), ok));
+        rij = actieRij(a, () => { const v = doos.querySelector('textarea[name=compose]'); if (v) { v.scrollIntoView({ behavior: 'smooth', block: 'center' }); v.focus(); } });
+        doos.append(rij, weergave, ...inhoud, fout, el('div', 'knoppen', knop('Annuleren', 'knop licht', naarLijst), ok));
         return doos;
       } });
     return doos;
@@ -186,7 +334,7 @@
     return [sch, tegels.length ? el('div', 'ap-raster', ...tegels)
       : el('div', 'kaart', el('div', 'klein', data ? (ad.appdata_ok ? 'Nog geen apps. Kies + Nieuwe app en plak een compose-bestand.' : 'Kies eerst een schijf voor de appdata, daarna kun je apps installeren.') : 'Laden…'))];
   }
-  setInterval(() => { if (location.hash === '#apps' && scherm === 'lijst' && !document.hidden && !document.querySelector('dialog[open]')) haalApps(); }, 4000);
+  setInterval(() => { if (location.hash === '#apps' && (scherm === 'lijst' || scherm === 'bewerk') && !document.hidden && !document.querySelector('dialog[open]')) haalApps(); }, 4000);
 
   window.appsPagina = appsPagina;
   window.appsAPI = { haalApps };
