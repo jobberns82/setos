@@ -25,7 +25,8 @@
       data = await r.json();
     } catch { data = { fout: 'Geen verbinding met de server' }; }
     toonMelding();
-    if (location.hash === '#updates' && !document.querySelector('dialog')) window.teken();
+    window.setosUpdate = !!(data && data.beschikbaar);
+    if (!document.querySelector('dialog')) window.teken();
   }
   async function haalSys() {
     try {

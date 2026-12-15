@@ -272,8 +272,11 @@ function teken() {
   if (!gegevens) return;
   $('#sub').textContent = `${gegevens.naam} · ${gegevens.systeem} · ${duur(gegevens.aan)}`;
   $('#versie').textContent = `Versie ${gegevens.versie}`;
-  $('#teller').textContent = gegevens.updates;
-  $('#teller').hidden = !gegevens.updates;
+  // één bolletje bij Updates zodra er iets bij te werken is: setOS, een app of het systeem
+  const er = !!(gegevens.updates || gegevens.appupdates || window.setosUpdate);
+  $('#teller').textContent = '';
+  $('#teller').hidden = !er;
+  $('#teller').title = er ? 'Er is een update' : '';
   $('button.uit span').textContent = `Uitloggen (${gegevens.gebruiker})`;
   const pagina = actief.hash;
   const inhoud = [...(actief === links[0] ? dashboard(gegevens) : pagina === '#gebruikers' ? gebruikers() : pagina === '#shares' ? shares() : pagina === '#schijven' ? schijvenPagina() : pagina === '#bestanden' ? bestandenPagina() : pagina === '#apps' ? appsPagina() : pagina === '#updates' ? updatesPagina() : pagina === '#terminal' ? terminalPagina() : pagina === '#instellingen' ? instellingenPagina() : [el('div', 'kaart', el('h2', '', naam), el('div', 'klein', 'Dit onderdeel volgt in een latere fase.'))])];

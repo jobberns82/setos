@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.20.3 (2026-12-15)
+- Zijbalk: een blauw bolletje bij Updates zodra er iets bij te werken is (setOS, een app of het systeem), in plaats van een getal.
+- Bestanden en Schijven: de naam is minder zwaar en de regel eronder staat er dicht onder, rustiger om te lezen.
+
 ## 0.20.2 (2026-12-15)
 - Schijven met exFAT, FAT of NTFS (Windows- en Mac-schijven) worden nu aangekoppeld zodat de groep setos er ook mag schrijven. Zo werkt een share op zo'n schijf ook om bestanden op te slaan. Geldt voor schijven die je vanaf nu aankoppelt; een al aangekoppelde schijf eerst ontkoppelen en opnieuw aankoppelen.
 
