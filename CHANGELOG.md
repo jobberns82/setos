@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.25.6 (2026-12-16)
+
+- Het potloodje om een app te bewerken staat weer bij elke app, niet alleen bij de eerste.
+
 ## 0.25.5 (2026-12-16)
 
 - Doortypen in het formulier werkt ook als de server even traag is: een verouderd antwoord wordt niet meer toegepast, zodat het veld niet leeg wordt en je tekst in de compose terechtkomt.

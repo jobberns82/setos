@@ -352,7 +352,7 @@
       el('div', 'ap-knoppen', ...(data ? [knop('Schijf kiezen', 'knop licht', kiesAppdata)] : []), nieuw));
     const namen = new Set((ad.apps || []).map((a) => a.naam));
     const bijna = Object.keys(bezig).filter((n) => !namen.has(n)).map((n) => ({ naam: n, status: 'bezig', containers: 0, poorten: [] }));
-    const tegels = [...(ad.apps || []), ...bijna].map(tegel);
+    const tegels = [...(ad.apps || []), ...bijna].map((x) => tegel(x));
     return [sch, tegels.length ? el('div', 'ap-raster', ...tegels)
       : el('div', 'kaart', el('div', 'klein', data ? (ad.appdata_ok ? 'Nog geen apps. Kies + Nieuwe app en plak een compose-bestand.' : 'Kies eerst een schijf voor de appdata, daarna kun je apps installeren.') : 'Laden…'))];
   }
