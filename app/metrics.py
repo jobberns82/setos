@@ -326,16 +326,19 @@ def containers():
             return {"fout": "Docker is niet gevonden", "apps": []}
         try:
             r = subprocess.run(["docker", "stats", "--no-stream", "--format", "{{json .}}"], capture_output=True, text=True, timeout=25)
-            p = subprocess.run(["docker", "ps", "--format", "{{.Names}}\t{{.Label \"com.docker.compose.project\"}}"], capture_output=True, text=True, timeout=10)
+            p = subprocess.run(["docker", "ps", "--format", "{{.Names}}\t{{.Label \"com.docker.compose.project\"}}\t{{.Label \"com.docker.compose.service\"}}"], capture_output=True, text=True, timeout=10)
         except (OSError, subprocess.SubprocessError):
             return {"fout": "Docker gaf geen antwoord", "apps": []}
         if r.returncode or p.returncode:
             return {"fout": "Docker gaf geen antwoord", "apps": []}
-        project = {}
+        project, dienst = {}, {}
         for regel in p.stdout.splitlines():
-            naam, _, proj = regel.partition("\t")
-            project[naam] = proj.strip()
+            delen = (regel.split("\t") + ["", ""])[:3]
+            project[delen[0]] = delen[1].strip()
+            dienst[delen[0]] = delen[2].strip()
         groepen = {}
+        nu_t = time.time()
+        teller = {}
         for regel in r.stdout.splitlines():
             try:
                 c = json.loads(regel)
@@ -343,24 +346,33 @@ def containers():
                 continue
             naam = c.get("Name", "")
             app = project.get(naam) or naam
-            g = groepen.setdefault(app, {"app": app, "containers": 0, "cpu": 0.0, "mem": 0.0, "mem_limiet": 0.0, "inn": 0.0, "uit": 0.0})
-            g["containers"] += 1
-            g["cpu"] += float((c.get("CPUPerc") or "0").strip("%").replace(",", ".") or 0)
+            g = groepen.setdefault(app, {"app": app, "containers": 0, "cpu": 0.0, "mem": 0.0, "mem_limiet": 0.0, "net_in": 0.0, "net_uit": 0.0, "onderdelen": []})
             gebr, _, lim = (c.get("MemUsage") or "").partition("/")
-            g["mem"] += bytes_uit(gebr)
-            g["mem_limiet"] = max(g["mem_limiet"], bytes_uit(lim))
             n_in, _, n_uit = (c.get("NetIO") or "").partition("/")
-            g["inn"] += bytes_uit(n_in)
-            g["uit"] += bytes_uit(n_uit)
-        nu_t = time.time()
-        for g in groepen.values():   # docker geeft opgetelde bytes; de snelheid is het verschil met de vorige meting
-            vorig = _cont["teller"].get(g["app"])
+            o = {"dienst": dienst.get(naam) or naam, "cpu": float((c.get("CPUPerc") or "0").strip("%").replace(",", ".") or 0),
+                 "mem": bytes_uit(gebr), "mem_limiet": bytes_uit(lim), "net_in": None, "net_uit": None}
+            inn, uit = bytes_uit(n_in), bytes_uit(n_uit)
+            teller[naam] = (nu_t, inn, uit)
+            vorig = _cont["teller"].get(naam)   # docker geeft opgetelde bytes; de snelheid is het verschil met de vorige meting
             if vorig and nu_t - vorig[0] > 0.5:
-                g["net_in"] = max(0, (g["inn"] - vorig[1]) / (nu_t - vorig[0]))
-                g["net_uit"] = max(0, (g["uit"] - vorig[2]) / (nu_t - vorig[0]))
-            else:
+                o["net_in"] = max(0, (inn - vorig[1]) / (nu_t - vorig[0]))
+                o["net_uit"] = max(0, (uit - vorig[2]) / (nu_t - vorig[0]))
+            g["containers"] += 1
+            g["cpu"] += o["cpu"]
+            g["mem"] += o["mem"]
+            g["mem_limiet"] = max(g["mem_limiet"], o["mem_limiet"])
+            g["onderdelen"].append(o)
+        for g in groepen.values():
+            g["onderdelen"].sort(key=lambda o: o["dienst"])
+            if any(o["net_in"] is None for o in g["onderdelen"]):
                 g["net_in"] = g["net_uit"] = None   # eerste meting: nog geen snelheid
-        _cont["teller"] = {g["app"]: (nu_t, g["inn"], g["uit"]) for g in groepen.values()}
+            else:
+                g["net_in"] = sum(o["net_in"] for o in g["onderdelen"])
+                g["net_uit"] = sum(o["net_uit"] for o in g["onderdelen"])
+        _cont["teller"] = teller
+        for g in groepen.values():
+            for o in g["onderdelen"]:
+                o["cpu"] = round(o["cpu"], 1)
         data = {"apps": sorted(({**g, "cpu": round(g["cpu"], 1)} for g in groepen.values()), key=lambda g: (-g["cpu"], g["app"]))}
         _cont.update(t=nu_t, data=data)
         return data

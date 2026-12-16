@@ -568,3 +568,12 @@ dialog .upd-notities{max-height:46vh;overflow:auto;margin:0;padding:12px 14px;bo
 /* 0.25.3: appdata-map als vast voorvoegsel in het veld */
 .cf-voor{position:absolute;left:12px;top:50%;transform:translateY(-50%);color:var(--zacht,#8a93a3);pointer-events:none;font-size:inherit}
 .cf-pathveld input.cf-metvoor{padding-left:76px}
+
+.ar-conts{display:flex;flex-direction:column;padding:0 0 8px 22px}
+.ar-cont-rij{display:flex;align-items:center;gap:10px;min-height:34px;border-top:1px solid var(--line)}
+.ar-cont-rij .ap-stip{width:8px;height:8px}
+.ar-cont-naam{font-size:.92rem;min-width:110px}
+.ar-cont-status{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.ar-cont-rij .ar-iconen .ib{width:30px;height:30px}
+@media(max-width:700px){.ar-conts{padding-left:0}.ar-cont-status{display:none}}
+.tb-kind{min-height:0}.tb-kind .tb-naam{padding-left:18px;font-size:.88rem;color:var(--muted)}.tb-kind .tb-getal{color:var(--muted)}

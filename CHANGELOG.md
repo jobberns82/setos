@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.26.0 (2026-12-16)
+
+- Apps met meerdere containers: onder de app staat één dunne rij per container, met herstarten, stoppen/starten, logs en (onder de drie puntjes) de terminal per container.
+- Taakbeheer: bij een app met meerdere containers staat het verbruik (processor, geheugen, netwerk) ook per container.
+
 ## 0.25.6 (2026-12-16)
 
 - Het potloodje om een app te bewerken staat weer bij elke app, niet alleen bij de eerste.

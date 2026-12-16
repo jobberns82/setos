@@ -93,12 +93,16 @@
     const kop = el('div', 'tb-lijstkop', el('b', '', 'Apps'), el('span', 'klein', apps ? `${apps.apps.length} actief` : 'laden…'));
     const lijst = apps && !apps.fout ? [...apps.apps].sort((x, y) => (k === 'app' ? x.app.localeCompare(y.app) : waarde[k](x) - waarde[k](y)) * sorteerApps.om || x.app.localeCompare(y.app)) : [];
     const rijen = !apps ? [] : apps.fout ? [el('div', 'klein tb-leeg', apps.fout)] : !lijst.length ? [el('div', 'klein tb-leeg', 'Er draait geen enkele app')] :
-      lijst.map((a) => {
-        const i = el('i'); i.style.width = `${Math.min(100, a.cpu / kern)}%`;
-        const m = el('i'); m.style.width = a.mem_limiet ? `${Math.min(100, 100 * a.mem / a.mem_limiet)}%` : '0';
-        return el('div', 'tb-rij tb-app', el('span', 'tb-naam', a.app, a.containers > 1 ? el('span', 'klein', ` ${a.containers} containers`) : ''),
-          el('div', 'balk', i), el('span', 'tb-getal', pct(a.cpu)), el('div', 'balk', m), el('span', 'tb-getal', maat(a.mem)),
-          el('span', 'tb-getal tb-net', a.net_in == null ? '–' : `↓ ${eenheid(a.net_in)}  ↑ ${eenheid(a.net_uit)}`));
+      lijst.flatMap((a) => {
+        const rij = (x, naam, kind) => {
+          const i = el('i'); i.style.width = `${Math.min(100, x.cpu / kern)}%`;
+          const m = el('i'); m.style.width = x.mem_limiet ? `${Math.min(100, 100 * x.mem / x.mem_limiet)}%` : '0';
+          return el('div', `tb-rij tb-app${kind ? ' tb-kind' : ''}`, el('span', 'tb-naam', naam, !kind && a.containers > 1 ? el('span', 'klein', ` ${a.containers} containers`) : ''),
+            el('div', 'balk', i), el('span', 'tb-getal', pct(x.cpu)), el('div', 'balk', m), el('span', 'tb-getal', maat(x.mem)),
+            el('span', 'tb-getal tb-net', x.net_in == null ? '–' : `↓ ${eenheid(x.net_in)}  ↑ ${eenheid(x.net_uit)}`));
+        };
+        const kids = a.containers > 1 ? [...(a.onderdelen || [])].sort((x, y) => (k === 'app' ? x.dienst.localeCompare(y.dienst) : waarde[k](x) - waarde[k](y)) * sorteerApps.om || x.dienst.localeCompare(y.dienst)) : [];
+        return [rij(a, a.app, false), ...kids.map((c) => rij(c, c.dienst, true))];
       });
     const th = lijst.length ? [el('div', 'tb-rij tb-app tb-th', ...[['app', 'App', ''], ['cpu', 'CPU', ' tb-span'], ['mem', 'Geheugen', ' tb-span'], ['net', 'Netwerk', ' rechts']].map(([s, t, kl]) => {
       const b = el('button', `tb-sorteer${s === k ? ' on' : ''}${kl}`, t + (s === k ? (sorteerApps.om < 0 ? ' ↓' : ' ↑') : ''));

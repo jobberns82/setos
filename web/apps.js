@@ -160,6 +160,7 @@
     logs: SVG('<path d="M4 7h16M4 12h16M4 17h10"/>'),
     terminal: SVG('<path d="M5 8l4 4-4 4"/><path d="M12 17h7"/>'),
   };
+  BIC.terminal = ICO.terminal;   // voor het menu bij een container
   const STATUS_TEKST = { actief: 'Draait', deels: 'Deels actief', gestopt: 'Gestopt', bezig: 'Bezig' };
   let rij = null;
   let r_werk = null;
@@ -203,8 +204,38 @@
       auto.checked = !!a.auto;
       if (a.update && detVoor !== true) { detVoor = true; laadDetails(); } else if (!a.update) detVoor = false;
     }
-    const werk0 = werk; r_werk = () => { werk0(); werkUpd(); };
-    const r = el('div', 'ar-blok', el('div', 'ar-rij', stip, naam, status, poorten, iconen), el('div', 'ar-upd', updTekst, updKnop, autoLabel)); r.werk = r_werk; r_werk();
+    // één dunne rij per container: herstarten, stoppen/starten, logs en onder de drie puntjes de terminal
+    const lijstDiv = el('div', 'ar-conts'); let cs = null, csRij = '';
+    async function laadContainers() {
+      const r = await fetch(`/api/apps/info?naam=${encodeURIComponent(a0.naam)}`).catch(() => null);
+      const j = r ? await r.json().catch(() => ({})) : {};
+      if (r && r.ok) { cs = j.containers || []; tekenContainers(); }
+    }
+    async function actieCont(wat, dienst) {
+      try { await stuurApp(wat, { naam: a0.naam, dienst }); } catch (e) { melding[a0.naam] = { fout: true, tekst: e.message }; }
+      werk(); setTimeout(laadContainers, 1500);
+    }
+    function tekenContainers() {
+      const b = !!bezig[a0.naam];
+      const sleutel = JSON.stringify([cs.map((c) => [c.dienst, c.staat, c.status, c.gezond]), b]);
+      if (sleutel === csRij) return;   // niets veranderd: niet opnieuw tekenen
+      csRij = sleutel;
+      lijstDiv.hidden = cs.length < 2;
+      lijstDiv.replaceChildren(...cs.map((c) => {
+        const draait = c.staat === 'running';
+        const k = (naam, titel, doe) => { const x = ib(naam, titel, doe); x.disabled = b; return x; };
+        const meer = el('button', 'ib'); meer.type = 'button'; meer.title = 'Meer'; meer.setAttribute('aria-label', 'Meer'); meer.innerHTML = BIC.meer;
+        meer.addEventListener('click', (e) => { e.stopPropagation(); keuzemenu(meer, [['Terminal', 'terminal', () => (draait ? terminalVenster(a0, c.dienst) : (melding[a0.naam] = { fout: true, tekst: `${c.dienst} draait niet` }, rijBij()))]]); });
+        return el('div', 'ar-cont-rij', el('i', `ap-stip ${draait ? 'actief' : 'gestopt'}`), el('b', 'ar-cont-naam', c.dienst || c.naam),
+          el('span', 'klein ar-cont-status', [c.status || c.staat, c.gezond].filter(Boolean).join(' · ')),
+          el('div', 'ar-iconen', k('herstart', 'Herstarten', () => actieCont('herstart', c.dienst)),
+            k(draait ? 'stop' : 'start', draait ? 'Stoppen' : 'Starten', () => actieCont(draait ? 'stop' : 'start', c.dienst)),
+            ib('logs', 'Logs', () => logsVenster(a0, c.dienst)), meer));
+      }));
+    }
+    const werk0 = werk; r_werk = () => { werk0(); werkUpd(); if (cs) tekenContainers(); };
+    laadContainers(); const csTimer = setInterval(() => { if (!r.isConnected) clearInterval(csTimer); else laadContainers(); }, 4000);
+    const r = el('div', 'ar-blok', el('div', 'ar-rij', stip, naam, status, poorten, iconen), el('div', 'ar-upd', updTekst, updKnop, autoLabel), lijstDiv); r.werk = r_werk; r_werk();
     return r;
   }
   const rijBij = () => { if (rij && rij.werk) rij.werk(); };
@@ -225,13 +256,13 @@
     }).catch(() => inh.replaceChildren(el('p', 'fout', 'Geen verbinding met de server')));
   }
 
-  function logsVenster(a) {
+  function logsVenster(a, dienst) {
     const zoek = el('input'); zoek.type = 'search'; zoek.placeholder = 'Zoeken in de logs'; zoek.setAttribute('aria-label', 'Zoeken in de logs');
     const pre = el('pre', 'logboek'); pre.style.minHeight = '40vh';
     const telt = el('span', 'klein'); let pauze = false; let regels = [];
     const pauzeKnop = knop('Pauzeren', 'knop licht', () => { pauze = !pauze; pauzeKnop.textContent = pauze ? 'Doorgaan' : 'Pauzeren'; if (!pauze) laad(); });
     const d = el('dialog', 'breed');
-    d.append(el('h2', '', `Logs: ${a.titel || a.naam}`), el('div', 'cf-nieuw', zoek, pauzeKnop), pre, el('div', 'balkje ruimte', telt, el('div', 'knoppen', knop('Sluiten', 'knop licht', () => d.close()))));
+    d.append(el('h2', '', `Logs: ${a.titel || a.naam}${dienst ? ` (${dienst})` : ''}`), el('div', 'cf-nieuw', zoek, pauzeKnop), pre, el('div', 'balkje ruimte', telt, el('div', 'knoppen', knop('Sluiten', 'knop licht', () => d.close()))));
     document.body.append(d); d.showModal();
     function toon() {
       const q = zoek.value.toLowerCase(); const g = q ? regels.filter((x) => x.toLowerCase().includes(q)) : regels;
@@ -242,7 +273,7 @@
     }
     async function laad() {
       if (pauze || !d.open) return;
-      const r = await fetch(`/api/apps/logs?naam=${encodeURIComponent(a.naam)}&tail=500`).catch(() => null);
+      const r = await fetch(`/api/apps/logs?naam=${encodeURIComponent(a.naam)}&tail=500${dienst ? `&dienst=${encodeURIComponent(dienst)}` : ''}`).catch(() => null);
       const j = r ? await r.json().catch(() => ({})) : {};
       if (r && r.ok) { regels = (j.logboek || '').split('\n').filter(Boolean); toon(); } else telt.textContent = j.fout || 'Lezen is niet gelukt';
     }

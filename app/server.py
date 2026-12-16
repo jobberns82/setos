@@ -1271,7 +1271,13 @@ def beheer_apps(actie, d, zelf):
         appupdates.zet_auto(naam, bool(d.get("aan")))
         return {}
     if actie in ("start", "stop", "herstart"):
-        return app_taak(naam, [{"start": ["start"], "stop": ["stop"], "herstart": ["restart"]}[actie]], zelf)
+        stap = {"start": ["start"], "stop": ["stop"], "herstart": ["restart"]}[actie]
+        dienst = str(d.get("dienst") or "")
+        if dienst:   # één container van de app: alleen een naam die echt bij deze app hoort
+            if dienst not in {c.get("Service") for c in app_containers(naam)}:
+                raise Fout("Die container hoort niet bij deze app")
+            stap = stap + [dienst]
+        return app_taak(naam, [stap], zelf)
     raise Fout("Onbekende actie")
 
 def appnamen():
@@ -1289,8 +1295,13 @@ def app_info(naam):
                     "staat": c.get("State", ""), "status": c.get("Status", ""), "gezond": c.get("Health", ""), "poorten": poorten})
     return {"containers": uit, "map": m, "data": os.path.join(appdata() or "", naam)}
 
-def app_logs(naam, tail):
-    r = dc(naam, "logs", "--no-color", "--timestamps", "--tail", str(max(10, min(int(tail), 2000))), tijd=30)
+def app_logs(naam, tail, dienst=""):
+    extra = []
+    if dienst:
+        if dienst not in {c.get("Service") for c in app_containers(naam)}:
+            raise Fout("Die container hoort niet bij deze app")
+        extra = [dienst]
+    r = dc(naam, "logs", "--no-color", "--timestamps", "--tail", str(max(10, min(int(tail), 2000))), *extra, tijd=30)
     return (r.stdout + r.stderr)[-200000:]
 
 def app_terminal(h, naam, dienst, kolommen, rijen):
@@ -1884,7 +1895,7 @@ class Aanvraag(BaseHTTPRequestHandler):
                     return self.antwoord(200, app_info(naam))
                 if pad == "/api/apps/logs":
                     app_map(naam)
-                    return self.antwoord(200, {"logboek": app_logs(naam, q.get("tail", ["300"])[0])})
+                    return self.antwoord(200, {"logboek": app_logs(naam, q.get("tail", ["300"])[0], q.get("dienst", [""])[0])})
                 if pad == "/api/apps/terminal":
                     herkomst = self.headers.get("Origin")
                     if not herkomst or herkomst.split("://", 1)[-1] != self.headers.get("Host"):
