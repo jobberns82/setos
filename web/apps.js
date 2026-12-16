@@ -205,6 +205,14 @@
       if (a.update && detVoor !== true) { detVoor = true; laadDetails(); } else if (!a.update) detVoor = false;
     }
     // één dunne rij per container: herstarten, stoppen/starten, logs en onder de drie puntjes de terminal
+    const rechtenKnop = el('button', 'knop licht', 'Rechten herstellen'); rechtenKnop.type = 'button';
+    rechtenKnop.title = 'Zet de eigenaar van de appdata-mappen van deze app weer goed (PUID en PGID)';
+    rechtenKnop.addEventListener('click', async () => {
+      rechtenKnop.disabled = true;
+      try { const j = await stuurApp('rechten', { naam: a0.naam }); melding[a0.naam] = { fout: false, tekst: j && j.aangepast ? `Rechten hersteld (${j.aangepast} items)` : 'De rechten klopten al' }; }
+      catch (e) { melding[a0.naam] = { fout: true, tekst: e.message }; }
+      rechtenKnop.disabled = false; werk();
+    });
     const lijstDiv = el('div', 'ar-conts'); let cs = null, csRij = '';
     async function laadContainers() {
       const r = await fetch(`/api/apps/info?naam=${encodeURIComponent(a0.naam)}`).catch(() => null);
@@ -235,7 +243,7 @@
     }
     const werk0 = werk; r_werk = () => { werk0(); werkUpd(); if (cs) tekenContainers(); };
     laadContainers(); const csTimer = setInterval(() => { if (!r.isConnected) clearInterval(csTimer); else laadContainers(); }, 4000);
-    const r = el('div', 'ar-blok', el('div', 'ar-rij', stip, naam, status, poorten, iconen), el('div', 'ar-upd', updTekst, updKnop, autoLabel), lijstDiv); r.werk = r_werk; r_werk();
+    const r = el('div', 'ar-blok', el('div', 'ar-rij', stip, naam, status, poorten, iconen), el('div', 'ar-upd', updTekst, updKnop, rechtenKnop, autoLabel), lijstDiv); r.werk = r_werk; r_werk();
     return r;
   }
   const rijBij = () => { if (rij && rij.werk) rij.werk(); };

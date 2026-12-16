@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.27.0 (2026-12-16)
+
+- Rechten kloppen vanzelf: bij elke start van een app zet setOS de eigenaar van de appdata-mappen van die app gelijk aan de PUID en PGID waarmee de app draait (standaard 1000). Mappen die Docker als root aanmaakte worden dus goed gezet.
+- Het raakt alleen de eigen appdata van de app en alleen containers die een PUID of PGID kennen. Je eigen mappen daarbuiten, zoals downloads en films, blijven onaangeroerd.
+- Nieuwe knop Rechten herstellen bij de app, voor een app die nu al vastloopt.
+
 ## 0.26.1 (2026-12-16)
 
 - De updatemelding bovenaan heeft een knop Negeren: de melding is dan weg voor die versie (in deze browser). Bij een nieuwere versie komt ze terug.

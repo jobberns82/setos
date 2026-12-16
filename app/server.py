@@ -1072,6 +1072,41 @@ def lees_env(naam):
         uit[k.strip()] = w
     return uit
 
+def app_rechten(naam, melden=False):
+    """Zorgt dat de appdata-mappen van een app van dezelfde gebruiker zijn als waarmee de app draait (PUID en PGID).
+    Alleen mappen binnen de eigen appdata van deze app, en alleen containers die een PUID of PGID kennen."""
+    r = dc(naam, "config", "--format", "json", tijd=60)
+    if r.returncode:
+        raise Fout("De compose kon niet worden gelezen")
+    root = os.path.realpath(lees_env(naam).get("APPDATA", "").strip() or "/nonexistent")
+    if root in ("/", "/nonexistent") or not os.path.isdir(root):
+        return 0
+    aangepast = 0
+    for dienst in (json.loads(r.stdout).get("services") or {}).values():
+        env = dienst.get("environment") or {}
+        if "PUID" not in env and "PGID" not in env:
+            continue   # een container zonder PUID/PGID kiest zelf zijn gebruiker: niets aan doen
+        try:
+            uid, gid = int(env.get("PUID", 1000)), int(env.get("PGID", 1000))
+        except (TypeError, ValueError):
+            continue
+        for v in dienst.get("volumes") or []:
+            if v.get("type") != "bind" or not v.get("source"):
+                continue
+            bron = os.path.realpath(v["source"])
+            if not (bron == root or bron.startswith(root + "/")):
+                continue   # alleen de eigen appdata van deze app
+            os.makedirs(bron, exist_ok=True)
+            for pad, mappen, bestanden in os.walk(bron):
+                for x in [pad] + [os.path.join(pad, n) for n in mappen + bestanden]:
+                    st = os.lstat(x)
+                    if (st.st_uid, st.st_gid) != (uid, gid):
+                        os.lchown(x, uid, gid)
+                        aangepast += 1
+    if aangepast:
+        print(f"Apps: rechten van {aangepast} items in de appdata van {naam} hersteld", flush=True)
+    return aangepast
+
 def app_taak(naam, stappen, zelf):
     """Docker-commando's op de achtergrond (downloaden kan lang duren); de uitvoer is te volgen."""
     if any(a[0] in ("up", "start", "restart") for a in stappen) and not app_data_ok(naam):
@@ -1087,6 +1122,11 @@ def app_taak(naam, stappen, zelf):
         try:
             for args in stappen:
                 t["huidig"] = " ".join(args)
+                if args[0] in ("up", "start", "restart"):
+                    try:
+                        app_rechten(naam)   # nooit een reden om de app niet te starten
+                    except (Fout, OSError, ValueError, subprocess.SubprocessError) as e:
+                        print(f"Apps: rechten van {naam} niet gecontroleerd: {e}", flush=True)
                 p = subprocess.Popen(compose() + ["-p", naam, "-f", os.path.join(app_map(naam), "docker-compose.yml"), *args],
                                      cwd=app_map(naam), stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
                 for regel in p.stdout:
@@ -1238,6 +1278,8 @@ def beheer_apps(actie, d, zelf):
         return formulier_toepassen(d)
     if actie == "meta":
         return app_meta_opslaan(d)
+    if actie == "rechten":
+        return {"aangepast": app_rechten(str(d.get("naam", "")))}
     if actie == "controleer":
         appupdates.op_achtergrond()
         return {}
