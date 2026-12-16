@@ -353,6 +353,26 @@ def _env(d):
     return [(str(e[0]).strip(), str(e[1]), e[2] if len(e) > 2 else None) for e in d.get("env") or [] if str(e[0]).strip()]
 
 
+ZIMA_APPDATA = "/DATA/AppData/"
+
+
+def appdata_omzetten(tekst):
+    """Composes uit ZimaOS/CasaOS wijzen naar /DATA/AppData/...; dat wordt ${APPDATA}/... (het pad erachter blijft). Anders niets."""
+    wortel = _boom(tekst)
+    w = _Wijzigingen(tekst)
+    for _, s in _diensten_knoop(wortel).value:
+        if not isinstance(s, yaml.MappingNode):
+            continue
+        _, vw = _zoek(s, "volumes")
+        if not isinstance(vw, yaml.SequenceNode):
+            continue
+        for n in vw.value:
+            v = _map(n)
+            if v and v[0].startswith(ZIMA_APPDATA) and len(v[0]) > len(ZIMA_APPDATA):
+                w.scalar(n, f"${{APPDATA}}/{v[0][len(ZIMA_APPDATA):]}:{v[1]}" + (":ro" if v[2] else ""))
+    return w.resultaat()
+
+
 def pas_toe(tekst, diensten):
     """Het formulier op de tekst toepassen: alleen wat anders is, wordt op zijn eigen plek vervangen."""
     wortel = _boom(tekst)

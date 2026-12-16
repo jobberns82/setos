@@ -1203,11 +1203,16 @@ def valideer_compose(d):
 
 def compose_naar_formulier(d):
     """Het formulier leest de tekst zoals hij er staat (zie composetekst.py); variabelen blijven variabelen."""
+    tekst = str(d.get("compose", ""))
     try:
-        m = composetekst.lees(str(d.get("compose", "")))
+        m = composetekst.lees(tekst)
+        nieuw = composetekst.appdata_omzetten(tekst) if d.get("nieuw") else tekst   # alleen bij een nieuwe app
+        if nieuw != tekst:
+            m = composetekst.lees(nieuw)
     except composetekst.TekstFout as f:
         return {"kan": False, "reden": str(f)}
-    return {"kan": True, "formulier": {"diensten": m["diensten"], "boven": {}}, "variabelen": m["variabelen"], "weggelaten": []}
+    return {"kan": True, "formulier": {"diensten": m["diensten"], "boven": {}}, "variabelen": m["variabelen"], "weggelaten": [],
+            "compose": nieuw if nieuw != tekst else None}
 
 def formulier_toepassen(d):
     """Een wijziging in het formulier op de tekst toepassen: alleen die waarde verandert, de rest blijft letterlijk staan."""

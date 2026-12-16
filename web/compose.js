@@ -453,8 +453,9 @@
       if (!yaml.trim()) { yamlNota.textContent = ''; return; }
       const uitleg = (t) => `Het formulier past zich aan zodra de tekst klopt. ${String(t).replace(/failed to parse \S+?:\s*/, '')}`;
       try {
-        const j = await post('lees', { compose: yaml });
+        const j = await post('lees', { compose: yaml, nieuw: !!o.nieuw });
         if (yaml !== yamlVeld.value) return;
+        if (j.compose) yamlVeld.value = yaml = j.compose;   // de server heeft /DATA/AppData/ in de tekst vervangen door ${APPDATA}/
         if (!j.kan) { zetKlopt(false); yamlNota.textContent = uitleg(j.reden); return; }
         st.diensten = j.formulier.diensten.map((d) => ({ ...nieuweDienst(), ...d })); st.boven = j.formulier.boven || {}; ds = st.diensten[0];
         markeer();

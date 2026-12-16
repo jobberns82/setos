@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.25.4 (16 december 2026)
+
+- Nieuwe app: paden uit ZimaOS/CasaOS composes (`/DATA/AppData/sabnzbd/config`) worden bij het inlezen automatisch `${APPDATA}/sabnzbd/config`; het pad erachter blijft intact. Het formulier toont dan `sabnzbd/config` met het grijze `appdata/` ervoor. Andere paden en bestaande apps blijven ongemoeid. De omzetting gebeurt op de server en heeft een automatische test.
+
 ## 0.25.3 (16 december 2026)
 
 - Opgelost: in het compose-formulier sprong de cursor weg bij een nieuwe poort of map (de halve regel, zoals `7000:`, werd niet meer als rij gezien). Halve regels blijven nu een rij, en als het formulier ooit toch opnieuw wordt opgebouwd, komt de cursor terug in hetzelfde veld.

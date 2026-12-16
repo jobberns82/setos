@@ -153,6 +153,15 @@ class Toepassen(unittest.TestCase):
         self.assertEqual(g["ports"], ["1:80"])
         self.assertEqual(g["volumes"], ["/srv/x:/data"])
 
+    def test_zimaos_appdata_wordt_appdata(self):
+        t = ("services:\n  a:\n    image: x\n    volumes:\n      - /DATA/AppData/sab/config:/config\n"
+             "      - /DATA/AppData/sab/dl:/dl:ro\n      - /DATA/Media:/media\n      - /DATA/AppData:/kaal\n      - ${APPDATA}/al:/al\n")
+        uit = ct.appdata_omzetten(t)
+        self.assertEqual(yaml.safe_load(uit)["services"]["a"]["volumes"], [
+            "${APPDATA}/sab/config:/config", "${APPDATA}/sab/dl:/dl:ro", "/DATA/Media:/media", "/DATA/AppData:/kaal", "${APPDATA}/al:/al"])
+        self.assertEqual(ct.appdata_omzetten(uit), uit)   # nog een keer: geen verandering
+        self.assertEqual(ct.appdata_omzetten(SNATCH).count("${APPDATA}/snatch/data:/data"), 1)
+
 
 if __name__ == "__main__":
     unittest.main()
