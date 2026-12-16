@@ -119,10 +119,12 @@
     const m = document.getElementById('updmelding');
     if (!m) return;
     if (bezig) { m.hidden = false; m.replaceChildren(el('span', '', `setOS ${bezig.nieuw} wordt geïnstalleerd en herstart. Deze pagina laadt zelf opnieuw.`)); return; }
-    m.hidden = !(data && data.beschikbaar) || location.hash === '#updates';   // op de pagina Updates staat het al
+    const genegeerd = () => { try { return localStorage.getItem('setos-update-negeren') === (data && data.nieuwste); } catch (e) { return false; } };
+    m.hidden = !(data && data.beschikbaar) || location.hash === '#updates' || genegeerd();   // op de pagina Updates staat het al
     if (m.hidden) return;
     const b = el('button', 'knop', 'Bekijken'); b.type = 'button'; b.addEventListener('click', bijwerken);
-    m.replaceChildren(el('span', '', `setOS ${data.nieuwste} is beschikbaar`), b);
+    const n = el('button', 'knop licht', 'Negeren'); n.type = 'button'; n.title = 'Verberg deze melding voor deze versie'; n.addEventListener('click', () => { try { localStorage.setItem('setos-update-negeren', data.nieuwste); } catch (e) { /* alleen een gemak per browser */ } toonMelding(); });
+    m.replaceChildren(el('span', '', `setOS ${data.nieuwste} is beschikbaar`), b, n);
   }
 
   function updatesPagina() {

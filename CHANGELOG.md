@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.26.1 (2026-12-16)
+
+- De updatemelding bovenaan heeft een knop Negeren: de melding is dan weg voor die versie (in deze browser). Bij een nieuwere versie komt ze terug.
+
 ## 0.26.0 (2026-12-16)
 
 - Apps met meerdere containers: onder de app staat één dunne rij per container, met herstarten, stoppen/starten, logs en (onder de drie puntjes) de terminal per container.

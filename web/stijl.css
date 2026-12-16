@@ -577,3 +577,4 @@ dialog .upd-notities{max-height:46vh;overflow:auto;margin:0;padding:12px 14px;bo
 .ar-cont-rij .ar-iconen .ib{width:30px;height:30px}
 @media(max-width:700px){.ar-conts{padding-left:0}.ar-cont-status{display:none}}
 .tb-kind{min-height:0}.tb-kind .tb-naam{padding-left:18px;font-size:.88rem;color:var(--muted)}.tb-kind .tb-getal{color:var(--muted)}
+.updmelding>span{flex:1}
