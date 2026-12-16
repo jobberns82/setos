@@ -80,19 +80,24 @@ def _splits(tekst, teken):
 
 
 def _poort(n):
+    """host:container[/udp]; ook een halve regel zoals "8080:" telt mee (zo blijft de rij bestaan terwijl je typt)."""
     if not _scalar(n):
         return None
-    m = POORT.fullmatch(n.value.strip())
-    return [m.group(1), m.group(2), m.group(3) or "tcp"] if m else None
+    d = _splits(n.value.strip(), ":")
+    if len(d) != 2:
+        return None
+    h, c, proto = d[0], d[1], "tcp"
+    if "/" in c and c.rsplit("/", 1)[1] in ("tcp", "udp"):
+        c, proto = c.rsplit("/", 1)
+    return [h, c, proto]
 
 
 def _map(n):
     if not _scalar(n):
         return None
     d = _splits(n.value.strip(), ":")
-    if len(d) == 2 or (len(d) == 3 and d[2] in ("ro", "rw")):
-        if d[0] and d[1].startswith("/"):
-            return [d[0], d[1], len(d) == 3 and d[2] == "ro"]
+    if len(d) == 2 or (len(d) == 3 and d[2] in ("ro", "rw")):   # ook halve regels ("/srv/x:") tellen mee
+        return [d[0], d[1], len(d) == 3 and d[2] == "ro"]
     return None
 
 
@@ -345,7 +350,7 @@ def _mappen(d):
 
 
 def _env(d):
-    return [(str(e[0]).strip(), str(e[1]), e[2] if len(e) > 2 else None) for e in d.get("env") or [] if str(e[0]).strip() or str(e[1])]
+    return [(str(e[0]).strip(), str(e[1]), e[2] if len(e) > 2 else None) for e in d.get("env") or [] if str(e[0]).strip()]
 
 
 def pas_toe(tekst, diensten):

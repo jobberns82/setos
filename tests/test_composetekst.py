@@ -136,6 +136,23 @@ class Toepassen(unittest.TestCase):
             d[0]["env"][0][1] = w
             self.assertEqual(yaml.safe_load(ct.pas_toe(t, d)["compose"])["services"]["a"]["environment"]["A"], w, w)
 
+    def test_halve_regels_blijven_een_rij(self):
+        """Tijdens het typen staat er even "1:" of ":/data" in de tekst; dat moet een rij blijven (anders springt de cursor weg)."""
+        t = "services:\n  a:\n    image: x\n"
+        d = diensten(t)
+        d[0]["poorten"] = [["1", "", "tcp"]]
+        d[0]["volumes"] = [["/srv/x", "", False]]
+        een = ct.pas_toe(t, d)
+        m = een["diensten"][0]
+        self.assertEqual([p[:2] for p in m["poorten"]], [["1", ""]])
+        self.assertEqual([v[:2] for v in m["volumes"]], [["/srv/x", ""]])
+        d = copy.deepcopy(een["diensten"])
+        d[0]["poorten"][0][1] = "80"
+        d[0]["volumes"][0][1] = "/data"
+        g = yaml.safe_load(ct.pas_toe(een["compose"], d)["compose"])["services"]["a"]
+        self.assertEqual(g["ports"], ["1:80"])
+        self.assertEqual(g["volumes"], ["/srv/x:/data"])
+
 
 if __name__ == "__main__":
     unittest.main()

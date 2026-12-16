@@ -260,15 +260,25 @@
         return el('div', 'cf-rij', a, b, sel, min(ds.poorten, i));
       });
       const mappen = ds.volumes.map((v, i) => {
-        const a = koppel(inv('Map op de server', v[0], (w) => { v[0] = w; }), v, 'Map op de server');
+        // de appdata-map gaat vanzelf: het veld toont alleen het eigen deel (sab/config); in de compose staat ${APPDATA}/sab/config
+        const VOOR = '$' + '{APPDATA}/';
+        v._rel = v[0] === '' || v[0].startsWith(VOOR);
+        const voor = el('span', 'cf-voor', 'appdata/'); voor.hidden = !v._rel;
+        let a;
+        const zet = (w) => {
+          if (v._rel && w.startsWith('/')) { v._rel = false; voor.hidden = true; a.classList.remove('cf-metvoor'); v[0] = w; return; }   // een eigen volledig pad
+          v[0] = v._rel ? (w === '' ? '' : VOOR + w) : w;
+        };
+        a = koppel(inv('Map op de server', v._rel && v[0] ? v[0].slice(VOOR.length) : v[0], zet), v, 'Map op de server');
+        if (v._rel) a.classList.add('cf-metvoor');
         const b = inv('Pad in de app', v[1], (w) => { v[1] = w; });
         const kies = el('button', 'icoknop cf-kies'); kies.type = 'button'; kies.title = 'Kies een map'; kies.setAttribute('aria-label', 'Kies een map'); kies.innerHTML = MAP_ICOON;   // vaste SVG
-        kies.addEventListener('click', () => kiesMap((pad) => { v[0] = pad; a.value = pad; status(); },
+        kies.addEventListener('click', () => kiesMap((pad) => { v._rel = false; voor.hidden = true; a.classList.remove('cf-metvoor'); v[0] = pad; a.value = pad; status(); },
           (v[1].split('/').filter(Boolean).pop() || 'data').replace(/[^A-Za-z0-9_.-]/g, '') || 'data'));
         const ro = el('input'); ro.type = 'checkbox'; ro.name = 'alleenlezen'; ro.checked = v[2]; ro.setAttribute('aria-label', 'Alleen lezen');
         ro.addEventListener('change', () => { v[2] = ro.checked; status(); });
         mapVelden.push([a, b]);
-        return el('div', 'cf-rij', el('div', 'cf-pathveld', a, kies), b, el('label', 'cf-lezen', ro), min(ds.volumes, i));
+        return el('div', 'cf-rij', el('div', 'cf-pathveld', voor, a, kies), b, el('label', 'cf-lezen', ro), min(ds.volumes, i));
       });
       const env = ds.env.map((e, i) => {
         const a = inv('Naam', e[0], (w) => { e[0] = w; });
@@ -358,12 +368,26 @@
     let toepasser = 0, bezigToepassen = false, nogEens = false;
     function planToepassen() { clearTimeout(toepasser); toepasser = setTimeout(toepassen, 250); }
     const vul = (rijen, model, idx, gelijk) => {
-      const echt = rijen.filter((x) => String(x[0]).trim() || String(x[1]).trim());
+      const echt = rijen.filter((x) => (idx === 2 ? String(x[0]).trim() : String(x[0]).trim() || String(x[1]).trim()));
       if (echt.length !== model.length || !echt.every((x, k) => gelijk(x, model[k]))) return false;
       for (const x of rijen) x[idx] = null;
       echt.forEach((x, k) => { x[idx] = model[k][idx]; });
       return true;
     };
+    // na een herbouw van het formulier de cursor terugzetten in hetzelfde veld (vangnet; normaal wordt er niet herbouwd)
+    function bewaarFocus() {
+      const a = document.activeElement;
+      if (!a || !inhoud.contains(a) || a.tagName !== 'INPUT') return null;
+      const zelfde = [...inhoud.querySelectorAll(`input[aria-label="${a.getAttribute('aria-label')}"]`)];
+      return { label: a.getAttribute('aria-label'), n: zelfde.indexOf(a), b: a.selectionStart, e: a.selectionEnd };
+    }
+    function zetFocus(f) {
+      if (!f) return;
+      const i = inhoud.querySelectorAll(`input[aria-label="${f.label}"]`)[f.n];
+      if (!i) return;
+      i.focus();
+      try { i.setSelectionRange(f.b, f.e); } catch (e) { /* geen tekstveld */ }
+    }
     async function toepassen() {
       if (bezigToepassen) { nogEens = true; return; }
       bezigToepassen = true;
@@ -386,9 +410,9 @@
                 && vul(d.env, m.env, 2, (x, y) => t(x[0]) === y[0] && String(x[1]) === y[1]);
             });
             if (!klopt) {   // zelden (bijvoorbeeld een rij leeggemaakt en weer gevuld): het formulier opnieuw uit de tekst
-              const open = st.diensten.indexOf(ds);
+              const open = st.diensten.indexOf(ds), focus = bewaarFocus();
               st.diensten = md.map((d) => ({ ...nieuweDienst(), ...d })); ds = st.diensten[Math.min(open, st.diensten.length - 1)];
-              markeer(); vanYaml = true; tekenForm(); vanYaml = false;
+              markeer(); vanYaml = true; tekenForm(); vanYaml = false; zetFocus(focus);
             }
             toonVariabelen(j.variabelen || []);
           }

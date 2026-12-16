@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.25.3 (16 december 2026)
+
+- Opgelost: in het compose-formulier sprong de cursor weg bij een nieuwe poort of map (de halve regel, zoals `7000:`, werd niet meer als rij gezien). Halve regels blijven nu een rij, en als het formulier ooit toch opnieuw wordt opgebouwd, komt de cursor terug in hetzelfde veld.
+- Mappen in appdata: het veld toont alleen het eigen deel (`sab/config`) met een vast grijs `appdata/` ervoor; in de compose staat `${APPDATA}/sab/config`. Een nieuwe map begint standaard in appdata. Begin je met `/` of kies je een map via het mapje, dan is het een volledig pad.
+
 ## 0.25.2 (15 december 2026)
 
 - Opgeruimd: de code van het weggehaalde blok "Waarden voor de compose" (het .env-gedeelte uit 0.25.0) is eruit. Het .env-bestand bevat weer alleen APPDATA.

@@ -565,3 +565,6 @@ dialog .upd-notities{max-height:46vh;overflow:auto;margin:0;padding:12px 14px;bo
 .cf-varrij .cf-breed{grid-column:2 / -1}
 .cf-varnaam{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:13px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 @media(max-width:640px){.cf-varrij{grid-template-columns:minmax(0,1fr)}.cf-varrij .cf-breed{grid-column:auto}}
+/* 0.25.3: appdata-map als vast voorvoegsel in het veld */
+.cf-voor{position:absolute;left:12px;top:50%;transform:translateY(-50%);color:var(--zacht,#8a93a3);pointer-events:none;font-size:inherit}
+.cf-pathveld input.cf-metvoor{padding-left:76px}
