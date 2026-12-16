@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.25.5 (2026-12-16)
+
+- Doortypen in het formulier werkt ook als de server even traag is: een verouderd antwoord wordt niet meer toegepast, zodat het veld niet leeg wordt en je tekst in de compose terechtkomt.
+
 ## 0.25.4 (16 december 2026)
 
 - Nieuwe app: paden uit ZimaOS/CasaOS composes (`/DATA/AppData/sabnzbd/config`) worden bij het inlezen automatisch `${APPDATA}/sabnzbd/config`; het pad erachter blijft intact. Het formulier toont dan `sabnzbd/config` met het grijze `appdata/` ervoor. Andere paden en bestaande apps blijven ongemoeid. De omzetting gebeurt op de server en heeft een automatische test.

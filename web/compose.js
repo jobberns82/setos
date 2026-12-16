@@ -393,9 +393,12 @@
       bezigToepassen = true;
       const tekst = yaml;
       const stuur = st.diensten.map((d, i) => ({ dienst: dienstNaam(d, i), oud: d.oud || null, image: d.image, restart: d.restart, poorten: d.poorten, volumes: d.volumes, env: d.env }));
+      const stand = JSON.stringify(stuur);
       try {
         const j = await post('pas-toe', { compose: tekst, diensten: stuur });
-        if (yamlVeld.value === tekst && yaml === tekst) {
+        const nu = JSON.stringify(st.diensten.map((d, i) => ({ dienst: dienstNaam(d, i), oud: d.oud || null, image: d.image, restart: d.restart, poorten: d.poorten, volumes: d.volumes, env: d.env })));
+        if (nu !== stand) nogEens = true;   // er is intussen getypt: dit antwoord is verouderd, niet toepassen maar opnieuw sturen
+        else if (yamlVeld.value === tekst && yaml === tekst) {
           if (!j.kan) { yamlNota.textContent = j.reden; }
           else {
             yamlVeld.value = yaml = j.compose; yamlNota.textContent = '';
